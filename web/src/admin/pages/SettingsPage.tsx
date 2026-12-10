@@ -9,11 +9,11 @@ import { fmtAgo, fmtDateTime } from "../format";
 function Row({ ok, label, children }: { ok: boolean | "warn"; label: string; children?: ReactNode }) {
   const good = ok === true;
   return (
-    <li className="ad-setting">
-      <span className={`ad-setting-icon ${good ? "is-ok" : ok === "warn" ? "is-warn" : "is-off"}`}>{good ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}</span>
-      <span className="ad-stack">
+    <li className="adm-setting">
+      <span className={`adm-setting-icon ${good ? "is-ok" : ok === "warn" ? "is-warn" : "is-off"}`}>{good ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}</span>
+      <span className="adm-stack">
         <strong>
-          {label} <span className="ad-sr">{good ? "(opérationnel)" : "(à vérifier)"}</span>
+          {label} <span className="adm-sr">{good ? "(opérationnel)" : "(à vérifier)"}</span>
         </strong>
         {children && <small>{children}</small>}
       </span>
@@ -23,13 +23,13 @@ function Row({ ok, label, children }: { ok: boolean | "warn"; label: string; chi
 
 function Card({ icon: Icon, title, children }: { icon: typeof Mail; title: string; children: ReactNode }) {
   return (
-    <section className="ad-card">
-      <div className="ad-card-head">
+    <section className="adm-card">
+      <div className="adm-card-head">
         <h2>
           <Icon size={16} aria-hidden="true" /> {title}
         </h2>
       </div>
-      <ul className="ad-settings">{children}</ul>
+      <ul className="adm-settings">{children}</ul>
     </section>
   );
 }
@@ -44,17 +44,17 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Paramètres" description="État de la configuration du serveur, en lecture seule. Les clés et mots de passe restent dans .env.production sur le NAS : ils ne sont ni affichés ni modifiables ici." />
-      {error && <div className="ad-callout is-danger" role="alert">{error}</div>}
+      {error && <div className="adm-callout is-danger" role="alert">{error}</div>}
       {!s && !error ? (
-        <div className="ad-grid-2">{[0, 1, 2, 3].map((i) => <div key={i} className="ad-card"><Skeleton height={18} width="40%" /><div style={{ height: 12 }} /><Skeleton height={14} /></div>)}</div>
+        <div className="adm-grid-2">{[0, 1, 2, 3].map((i) => <div key={i} className="adm-card"><Skeleton height={18} width="40%" /><div style={{ height: 12 }} /><Skeleton height={14} /></div>)}</div>
       ) : s ? (
-        <div className="ad-grid-2">
+        <div className="adm-grid-2">
           <Card icon={Mail} title="E-mails (mot de passe oublié)">
             <Row ok={s.mail.configured} label={s.mail.configured ? "Serveur mail configuré" : "Aucun serveur mail"}>
               {s.mail.configured ? `${s.mail.host}:${s.mail.port} · expéditeur ${s.mail.from}` : "SMTP_HOST absent : aucune réinitialisation ne peut partir."}
             </Row>
             <Row ok={Boolean(s.publicUrl)} label="Adresse publique du site">{s.publicUrl ?? "PUBLIC_URL absente : les liens envoyés utilisent l'adresse de la requête."}</Row>
-            <li className="ad-setting-link">
+            <li className="adm-setting-link">
               <Link to="/admin/journaux?onglet=comptes&kind=mail_failed">Voir les envois échoués</Link>
             </li>
           </Card>
@@ -81,7 +81,7 @@ export function SettingsPage() {
             <Row ok label={`Version en ligne : ${s.version}`} />
           </Card>
           <Card icon={Webhook} title="Intégrations sortantes">
-            <li className="ad-setting-link">
+            <li className="adm-setting-link">
               <Link to="/webhooks">Gérer les webhooks</Link>
             </li>
           </Card>

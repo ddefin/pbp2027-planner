@@ -14,12 +14,12 @@ function AdminActions() {
   const [search, setSearch] = useDebouncedSearch(list.q, list.update);
   const columns = useMemo<Column<AuditListRow>[]>(
     () => [
-      { key: "at", header: "Date", render: (a) => <span className="ad-num ad-nowrap">{fmtDateTime(a.at)}</span> },
+      { key: "at", header: "Date", render: (a) => <span className="adm-num adm-nowrap">{fmtDateTime(a.at)}</span> },
       {
         key: "what",
         header: "Action",
         render: (a) => (
-          <span className="ad-stack">
+          <span className="adm-stack">
             <span>
               <strong>{a.actorEmail}</strong> {ACTION_LABEL[a.action] ?? a.action}{" "}
               {a.targetType === "user" && a.action !== "user.delete" ? <Link to={`/admin/utilisateurs/${a.targetId}`}>{a.targetLabel}</Link> : <strong>{a.targetLabel}</strong>}
@@ -28,14 +28,14 @@ function AdminActions() {
           </span>
         ),
       },
-      { key: "ip", header: "Adresse IP", render: (a) => <span className="ad-muted ad-num">{a.ip ?? "—"}</span>, hideOnMobile: true },
+      { key: "ip", header: "Adresse IP", render: (a) => <span className="adm-muted adm-num">{a.ip ?? "—"}</span>, hideOnMobile: true },
     ],
     [],
   );
   return (
     <>
-      <div className="ad-toolbar">
-        <label className="ad-input-icon">
+      <div className="adm-toolbar">
+        <label className="adm-input-icon">
           <Search size={16} aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Administrateur, compte visé, motif…" aria-label="Rechercher dans le journal" />
         </label>
@@ -48,7 +48,7 @@ function AdminActions() {
           ))}
         </select>
       </div>
-      {list.error && <div className="ad-callout is-danger" role="alert">{list.error}</div>}
+      {list.error && <div className="adm-callout is-danger" role="alert">{list.error}</div>}
       <DataTable
         caption="Journal d'audit"
         columns={columns}
@@ -71,16 +71,16 @@ function AccountEvents() {
   const [search, setSearch] = useDebouncedSearch(list.q, list.update);
   const columns = useMemo<Column<AuthEventRow>[]>(
     () => [
-      { key: "at", header: "Date", render: (e) => <span className="ad-num ad-nowrap">{fmtDateTime(e.at)}</span> },
-      { key: "email", header: "Adresse", render: (e) => <span className="ad-cell-sub">{e.email}</span> },
+      { key: "at", header: "Date", render: (e) => <span className="adm-num adm-nowrap">{fmtDateTime(e.at)}</span> },
+      { key: "email", header: "Adresse", render: (e) => <span className="adm-cell-sub">{e.email}</span> },
       {
         key: "kind",
         header: "Événement",
         render: (e) => {
           const l = EVENT_LABEL[e.kind] ?? { label: e.kind, tone: "info" as const };
           return (
-            <span className="ad-stack">
-              <span className={`ad-event is-${l.tone}`}>{l.label}</span>
+            <span className="adm-stack">
+              <span className={`adm-event is-${l.tone}`}>{l.label}</span>
               {e.detail && <small>{e.detail}</small>}
             </span>
           );
@@ -91,8 +91,8 @@ function AccountEvents() {
   );
   return (
     <>
-      <div className="ad-toolbar">
-        <label className="ad-input-icon">
+      <div className="adm-toolbar">
+        <label className="adm-input-icon">
           <Search size={16} aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Adresse e-mail (même sans compte)…" aria-label="Rechercher une adresse" />
         </label>
@@ -105,7 +105,7 @@ function AccountEvents() {
           ))}
         </select>
       </div>
-      {list.error && <div className="ad-callout is-danger" role="alert">{list.error}</div>}
+      {list.error && <div className="adm-callout is-danger" role="alert">{list.error}</div>}
       <DataTable
         caption="Événements de compte"
         columns={columns}
@@ -129,15 +129,15 @@ export function AuditPage() {
   return (
     <>
       <PageHeader title="Journaux d'audit" description="Qui a fait quoi, sur quoi, et quand. Le journal des actions d'administration ne peut être ni modifié ni effacé." />
-      <div className="ad-tabs" role="tablist" aria-label="Journal affiché">
-        <button type="button" role="tab" aria-selected={tab === "admin"} className="ad-tab" onClick={() => setParams({}, { replace: true })}>
+      <div className="adm-tabs" role="tablist" aria-label="Journal affiché">
+        <button type="button" role="tab" aria-selected={tab === "admin"} className="adm-tab" onClick={() => setParams({}, { replace: true })}>
           <ScrollText size={16} aria-hidden="true" /> Actions d'administration
         </button>
-        <button type="button" role="tab" aria-selected={tab === "comptes"} className="ad-tab" onClick={() => setParams({ onglet: "comptes" }, { replace: true })}>
+        <button type="button" role="tab" aria-selected={tab === "comptes"} className="adm-tab" onClick={() => setParams({ onglet: "comptes" }, { replace: true })}>
           <KeyRound size={16} aria-hidden="true" /> Connexions et mots de passe
         </button>
       </div>
-      <div className="ad-card ad-card-flush" role="tabpanel">
+      <div className="adm-card adm-card-flush" role="tabpanel">
         {tab === "admin" ? <AdminActions key="admin" /> : <AccountEvents key="comptes" />}
       </div>
     </>

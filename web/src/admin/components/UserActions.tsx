@@ -82,10 +82,10 @@ export function useUserActions(onDone: (kind: Kind, target: ActionTarget) => voi
       onSubmit={() => canSubmit && void submit()}
       footer={
         <>
-          <button type="button" className="ad-btn" onClick={close} disabled={busy}>
+          <button type="button" className="adm-btn" onClick={close} disabled={busy}>
             Annuler
           </button>
-          <button type="submit" className={`ad-btn ${kind === "delete" || kind === "suspend" ? "is-danger" : "is-primary"}`} disabled={!canSubmit}>
+          <button type="submit" className={`adm-btn ${kind === "delete" || kind === "suspend" ? "is-danger" : "is-primary"}`} disabled={!canSubmit}>
             {busy ? "Patiente…" : kind === "delete" ? "Supprimer définitivement" : kind === "suspend" ? "Suspendre" : "Confirmer"}
           </button>
         </>
@@ -94,7 +94,7 @@ export function useUserActions(onDone: (kind: Kind, target: ActionTarget) => voi
       {kind === "suspend" && (
         <>
           <p>La connexion de {t?.prenom} sera refusée et ses sessions ouvertes coupées immédiatement. Réversible à tout moment.</p>
-          <label className="ad-field">
+          <label className="adm-field">
             <span>Motif (visible dans le journal)</span>
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={3} required autoFocus placeholder="ex. compte partagé, demande de l'intéressé…" />
           </label>
@@ -104,7 +104,7 @@ export function useUserActions(onDone: (kind: Kind, target: ActionTarget) => voi
       {(kind === "promote" || kind === "demote") && (
         <>
           <p>{kind === "promote" ? `${t?.prenom} aura accès à tout l'espace d'administration.` : `${t?.prenom} perdra l'accès à l'administration ; ses sessions seront coupées.`}</p>
-          <label className="ad-field">
+          <label className="adm-field">
             <span>Ton mot de passe (confirmation)</span>
             <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
           </label>
@@ -112,26 +112,26 @@ export function useUserActions(onDone: (kind: Kind, target: ActionTarget) => voi
       )}
       {kind === "delete" && (
         <>
-          <div className="ad-callout is-danger">
+          <div className="adm-callout is-danger">
             <AlertTriangle size={18} aria-hidden="true" />
             <div>
               <strong>Action irréversible.</strong> Profil, licence, roadbooks, BRM personnels, Strava et sessions sont effacés. Ses messages du groupe, conversations et tracés partagés restent visibles sous « Membre supprimé ».
             </div>
           </div>
-          <label className="ad-field">
+          <label className="adm-field">
             <span>
               Pour confirmer, tape l'adresse <strong>{t?.email}</strong>
             </span>
             <input type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} autoComplete="off" required autoFocus />
           </label>
-          <label className="ad-field">
+          <label className="adm-field">
             <span>Ton mot de passe</span>
             <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </label>
         </>
       )}
       {error && (
-        <p className="ad-form-error" role="alert">
+        <p className="adm-form-error" role="alert">
           {error}
         </p>
       )}

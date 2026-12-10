@@ -31,12 +31,12 @@ export function Breadcrumbs() {
   });
   if (segs.length === 0) crumbs.push({ to: "/admin", label: "Vue d'ensemble" });
   return (
-    <nav aria-label="Fil d'Ariane" className="ad-crumbs">
+    <nav aria-label="Fil d'Ariane" className="adm-crumbs">
       <ol>
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
-            <li key={`${c.to}-${i}`} className={i < crumbs.length - 2 ? "ad-crumb-far" : undefined}>
+            <li key={`${c.to}-${i}`} className={i < crumbs.length - 2 ? "adm-crumb-far" : undefined}>
               {last ? (
                 <span aria-current="page">{c.label}</span>
               ) : (

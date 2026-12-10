@@ -58,14 +58,14 @@ export function DataTable<T>({
   const someOnPage = selected && ids.some((id) => selected.has(id));
 
   return (
-    <div className="ad-dt">
-      <div className="ad-table-scroll">
-        <table className="ad-table">
-          <caption className="ad-sr">{caption}</caption>
+    <div className="adm-dt">
+      <div className="adm-table-scroll">
+        <table className="adm-table">
+          <caption className="adm-sr">{caption}</caption>
           <thead>
             <tr>
               {onSelect && selected && (
-                <th scope="col" className="ad-col-check">
+                <th scope="col" className="adm-col-check">
                   <input
                     type="checkbox"
                     aria-label="Tout sélectionner sur cette page"
@@ -85,9 +85,9 @@ export function DataTable<T>({
               {columns.map((c) => {
                 const active = sort === c.key;
                 return (
-                  <th key={c.key} scope="col" className={`${c.className ?? ""}${c.hideOnMobile ? " ad-hide-sm" : ""}`} aria-sort={c.sortable ? (active ? (dir === "asc" ? "ascending" : "descending") : "none") : undefined}>
+                  <th key={c.key} scope="col" className={`${c.className ?? ""}${c.hideOnMobile ? " adm-hide-sm" : ""}`} aria-sort={c.sortable ? (active ? (dir === "asc" ? "ascending" : "descending") : "none") : undefined}>
                     {c.sortable && onSort ? (
-                      <button type="button" className={`ad-sort${active ? " is-active" : ""}`} onClick={() => onSort(c.key)}>
+                      <button type="button" className={`adm-sort${active ? " is-active" : ""}`} onClick={() => onSort(c.key)}>
                         {c.header}
                         {active ? dir === "asc" ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" /> : <ArrowUpDown size={13} aria-hidden="true" />}
                       </button>
@@ -104,9 +104,9 @@ export function DataTable<T>({
               rows.length === 0 &&
               Array.from({ length: Math.min(pageSize, 8) }).map((_, i) => (
                 <tr key={`sk-${i}`} aria-hidden="true">
-                  {onSelect && <td className="ad-col-check" />}
+                  {onSelect && <td className="adm-col-check" />}
                   {columns.map((c) => (
-                    <td key={c.key} className={c.hideOnMobile ? "ad-hide-sm" : undefined}>
+                    <td key={c.key} className={c.hideOnMobile ? "adm-hide-sm" : undefined}>
                       <Skeleton width={c.key === columns[0].key ? "70%" : "50%"} />
                     </td>
                   ))}
@@ -118,7 +118,7 @@ export function DataTable<T>({
               return (
                 <tr key={id} className={isSel ? "is-selected" : undefined}>
                   {onSelect && selected && (
-                    <td className="ad-col-check">
+                    <td className="adm-col-check">
                       <input
                         type="checkbox"
                         aria-label="Sélectionner la ligne"
@@ -133,7 +133,7 @@ export function DataTable<T>({
                     </td>
                   )}
                   {columns.map((c) => (
-                    <td key={c.key} className={`${c.className ?? ""}${c.hideOnMobile ? " ad-hide-sm" : ""}`}>
+                    <td key={c.key} className={`${c.className ?? ""}${c.hideOnMobile ? " adm-hide-sm" : ""}`}>
                       {c.render(r)}
                     </td>
                   ))}
@@ -144,14 +144,14 @@ export function DataTable<T>({
         </table>
         {!loading && rows.length === 0 && empty}
       </div>
-      <div className={`ad-pager${loading && rows.length > 0 ? " is-loading" : ""}`}>
-        <span className="ad-num" aria-live="polite">
+      <div className={`adm-pager${loading && rows.length > 0 ? " is-loading" : ""}`}>
+        <span className="adm-num" aria-live="polite">
           {total === 0 ? "Aucun résultat" : `${fmtNum(from)}–${fmtNum(to)} sur ${fmtNum(total)}`}
         </span>
-        <div className="ad-pager-ctl">
+        <div className="adm-pager-ctl">
           {onPageSize && (
-            <label className="ad-pager-size">
-              <span className="ad-hide-sm">Par page</span>
+            <label className="adm-pager-size">
+              <span className="adm-hide-sm">Par page</span>
               <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} aria-label="Lignes par page">
                 {[10, 20, 50, 100].map((n) => (
                   <option key={n} value={n}>
@@ -161,13 +161,13 @@ export function DataTable<T>({
               </select>
             </label>
           )}
-          <button type="button" className="ad-icon-btn ad-bordered" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Page précédente">
+          <button type="button" className="adm-icon-btn adm-bordered" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Page précédente">
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
-          <span className="ad-num ad-pager-pos">
+          <span className="adm-num adm-pager-pos">
             {page} / {pages}
           </span>
-          <button type="button" className="ad-icon-btn ad-bordered" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Page suivante">
+          <button type="button" className="adm-icon-btn adm-bordered" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Page suivante">
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>

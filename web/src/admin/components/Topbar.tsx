@@ -14,7 +14,7 @@ function ThemeToggle() {
   const label = { system: "Thème : système", light: "Thème : clair", dark: "Thème : sombre" }[theme];
   const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
   return (
-    <button type="button" className="ad-icon-btn" onClick={() => setTheme(next[theme])} aria-label={`${label} (cliquer pour changer)`} title={label}>
+    <button type="button" className="adm-icon-btn" onClick={() => setTheme(next[theme])} aria-label={`${label} (cliquer pour changer)`} title={label}>
       <Icon size={18} aria-hidden="true" />
     </button>
   );
@@ -37,23 +37,23 @@ function ProfileMenu() {
     };
   }, [open]);
   return (
-    <div className="ad-profile" ref={ref}>
-      <button type="button" className="ad-avatar" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} aria-label="Menu du profil">
+    <div className="adm-profile" ref={ref}>
+      <button type="button" className="adm-avatar" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} aria-label="Menu du profil">
         <Avatar name={user?.prenom ?? "?"} avatar={user?.avatar} size={32} />
       </button>
       {open && (
-        <div className="ad-menu" role="menu">
-          <div className="ad-menu-head">
+        <div className="adm-menu" role="menu">
+          <div className="adm-menu-head">
             <strong>{user?.prenom}</strong>
             <span>{user?.email}</span>
           </div>
-          <Link role="menuitem" to="/profil" className="ad-menu-item" onClick={() => setOpen(false)}>
+          <Link role="menuitem" to="/profil" className="adm-menu-item" onClick={() => setOpen(false)}>
             <User size={16} aria-hidden="true" /> Mon profil
           </Link>
-          <Link role="menuitem" to="/" className="ad-menu-item" onClick={() => setOpen(false)}>
+          <Link role="menuitem" to="/" className="adm-menu-item" onClick={() => setOpen(false)}>
             <Monitor size={16} aria-hidden="true" /> Retour au site
           </Link>
-          <button role="menuitem" type="button" className="ad-menu-item" onClick={() => void logout()}>
+          <button role="menuitem" type="button" className="adm-menu-item" onClick={() => void logout()}>
             <LogOut size={16} aria-hidden="true" /> Déconnexion
           </button>
         </div>
@@ -64,18 +64,18 @@ function ProfileMenu() {
 
 export function Topbar({ collapsed, onToggleCollapse, onOpenMobile, onOpenSearch }: { collapsed: boolean; onToggleCollapse: () => void; onOpenMobile: () => void; onOpenSearch: () => void }) {
   return (
-    <header className="ad-topbar">
-      <button type="button" className="ad-icon-btn ad-only-mobile" onClick={onOpenMobile} aria-label="Ouvrir la navigation" aria-controls="ad-sidebar">
+    <header className="adm-topbar">
+      <button type="button" className="adm-icon-btn adm-only-mobile" onClick={onOpenMobile} aria-label="Ouvrir la navigation" aria-controls="adm-sidebar">
         <Menu size={20} aria-hidden="true" />
       </button>
-      <button type="button" className="ad-icon-btn ad-only-desktop" onClick={onToggleCollapse} aria-label={collapsed ? "Déplier la barre latérale" : "Replier la barre latérale"} aria-controls="ad-sidebar" aria-expanded={!collapsed}>
+      <button type="button" className="adm-icon-btn adm-only-desktop" onClick={onToggleCollapse} aria-label={collapsed ? "Déplier la barre latérale" : "Replier la barre latérale"} aria-controls="adm-sidebar" aria-expanded={!collapsed}>
         {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
       </button>
       <Breadcrumbs />
-      <div className="ad-topbar-right">
-        <button type="button" className="ad-search-btn" onClick={onOpenSearch} aria-label="Rechercher (raccourci Ctrl+K)">
+      <div className="adm-topbar-right">
+        <button type="button" className="adm-search-btn" onClick={onOpenSearch} aria-label="Rechercher (raccourci Ctrl+K)">
           <Search size={16} aria-hidden="true" />
-          <span className="ad-search-label">Rechercher…</span>
+          <span className="adm-search-label">Rechercher…</span>
           <kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>
         </button>
         <ThemeToggle />

@@ -31,13 +31,13 @@ export function ActivityChart({ series }: { series: Overview["series"] }) {
   const current = SERIES.find((s) => s.key === key)!;
 
   return (
-    <div className="ad-chart">
-      <div className="ad-chart-head">
+    <div className="adm-chart">
+      <div className="adm-chart-head">
         <div>
-          <div className="ad-chart-title">{current.label}</div>
-          <div className="ad-chart-sub ad-num">{fmtNum(total)} sur la période</div>
+          <div className="adm-chart-title">{current.label}</div>
+          <div className="adm-chart-sub adm-num">{fmtNum(total)} sur la période</div>
         </div>
-        <div className="ad-seg" role="group" aria-label="Série affichée">
+        <div className="adm-seg" role="group" aria-label="Série affichée">
           {SERIES.map((s) => (
             <button key={s.key} type="button" aria-pressed={key === s.key} onClick={() => setKey(s.key)}>
               {s.label.split(" ")[0]}
@@ -45,12 +45,12 @@ export function ActivityChart({ series }: { series: Overview["series"] }) {
           ))}
         </div>
       </div>
-      <div className="ad-chart-plot" onMouseLeave={() => setHover(null)}>
+      <div className="adm-chart-plot" onMouseLeave={() => setHover(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${current.label} : ${fmtNum(total)} sur la période, maximum ${fmtNum(max)}.`}>
           {[0, 1, 2, 3].map((g) => (
             <g key={g}>
-              <line x1={P.l} x2={W - P.r} y1={y(g * nice.step)} y2={y(g * nice.step)} className={g === 0 ? "ad-axis" : "ad-grid"} />
-              <text x={P.l - 6} y={y(g * nice.step) + 4} textAnchor="end" className="ad-tick">
+              <line x1={P.l} x2={W - P.r} y1={y(g * nice.step)} y2={y(g * nice.step)} className={g === 0 ? "adm-axis" : "adm-grid"} />
+              <text x={P.l - 6} y={y(g * nice.step) + 4} textAnchor="end" className="adm-tick">
                 {fmtNum(g * nice.step)}
               </text>
             </g>
@@ -63,11 +63,11 @@ export function ActivityChart({ series }: { series: Overview["series"] }) {
             return (
               <g key={b.key}>
                 {/* Barre arrondie seulement côté valeur, ancrée sur l'axe */}
-                {h > 0 && <path d={`M${x},${P.t + ih} V${P.t + ih - h + r} Q${x},${P.t + ih - h} ${x + r},${P.t + ih - h} H${x + bw - r} Q${x + bw},${P.t + ih - h} ${x + bw},${P.t + ih - h + r} V${P.t + ih} Z`} className={`ad-bar${hover === i ? " is-hover" : ""}`} />}
+                {h > 0 && <path d={`M${x},${P.t + ih} V${P.t + ih - h + r} Q${x},${P.t + ih - h} ${x + r},${P.t + ih - h} H${x + bw - r} Q${x + bw},${P.t + ih - h} ${x + bw},${P.t + ih - h + r} V${P.t + ih} Z`} className={`adm-bar${hover === i ? " is-hover" : ""}`} />}
                 {/* Zone de survol plus large que la barre */}
                 <rect x={P.l + i * step} y={P.t} width={step} height={ih} fill="transparent" onMouseEnter={() => setHover(i)} />
                 {i % labelEvery === 0 && (
-                  <text x={P.l + i * step + step / 2} y={H - 8} textAnchor="middle" className="ad-tick">
+                  <text x={P.l + i * step + step / 2} y={H - 8} textAnchor="middle" className="adm-tick">
                     {b.label}
                   </text>
                 )}
@@ -76,18 +76,18 @@ export function ActivityChart({ series }: { series: Overview["series"] }) {
           })}
         </svg>
         {hover !== null && series[hover] && (
-          <div className="ad-tooltip" style={{ left: `${((P.l + hover * step + step / 2) / W) * 100}%` }} role="status">
+          <div className="adm-tooltip" style={{ left: `${((P.l + hover * step + step / 2) / W) * 100}%` }} role="status">
             <strong>{series[hover].label}</strong>
-            <span className="ad-num">
+            <span className="adm-num">
               {fmtNum(series[hover][key])} {current.label.toLowerCase()}
             </span>
           </div>
         )}
       </div>
-      <details className="ad-table-view">
+      <details className="adm-table-view">
         <summary>Voir les données</summary>
-        <div className="ad-table-scroll">
-          <table className="ad-table ad-table-compact">
+        <div className="adm-table-scroll">
+          <table className="adm-table adm-table-compact">
             <thead>
               <tr>
                 <th scope="col">Période</th>
@@ -103,7 +103,7 @@ export function ActivityChart({ series }: { series: Overview["series"] }) {
                 <tr key={b.key}>
                   <th scope="row">{b.label}</th>
                   {SERIES.map((s) => (
-                    <td key={s.key} className="num ad-num">
+                    <td key={s.key} className="num adm-num">
                       {fmtNum(b[s.key])}
                     </td>
                   ))}

@@ -11,7 +11,7 @@ export function Dialog({ open, title, onClose, children, footer, onSubmit, tone 
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className={`ad-dialog is-${tone}`} onClose={onClose} aria-labelledby="ad-dialog-title">
+    <dialog ref={ref} className={`adm-dialog is-${tone}`} onClose={onClose} aria-labelledby="adm-dialog-title">
       <form
         method="dialog"
         onSubmit={(e: FormEvent) => {
@@ -20,12 +20,12 @@ export function Dialog({ open, title, onClose, children, footer, onSubmit, tone 
         }}
       >
         <header>
-          <h2 id="ad-dialog-title">{title}</h2>
-          <button type="button" className="ad-icon-btn" onClick={onClose} aria-label="Fermer">
+          <h2 id="adm-dialog-title">{title}</h2>
+          <button type="button" className="adm-icon-btn" onClick={onClose} aria-label="Fermer">
             <X size={16} aria-hidden="true" />
           </button>
         </header>
-        <div className="ad-dialog-body">{children}</div>
+        <div className="adm-dialog-body">{children}</div>
         <footer>{footer}</footer>
       </form>
     </dialog>

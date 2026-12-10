@@ -26,12 +26,12 @@ export function Toaster({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={push}>
       {children}
-      <div className="ad-toasts" aria-live="polite" aria-atomic="false">
+      <div className="adm-toasts" aria-live="polite" aria-atomic="false">
         {toasts.map((t) => (
-          <div key={t.id} className={`ad-toast is-${t.tone}`} role={t.tone === "error" ? "alert" : "status"}>
+          <div key={t.id} className={`adm-toast is-${t.tone}`} role={t.tone === "error" ? "alert" : "status"}>
             {t.tone === "success" ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
             <span>{t.text}</span>
-            <button type="button" className="ad-icon-btn" onClick={() => dismiss(t.id)} aria-label="Fermer la notification">
+            <button type="button" className="adm-icon-btn" onClick={() => dismiss(t.id)} aria-label="Fermer la notification">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
