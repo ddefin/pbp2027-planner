@@ -48,15 +48,15 @@ export function AdminLayout() {
   return (
     <Toaster>
       <BreadcrumbProvider>
-        <div className={`ad-shell${collapsed ? " is-collapsed" : ""}`}>
-          <a href="#ad-main" className="ad-skip">
+        <div className={`adm-shell${collapsed ? " is-collapsed" : ""}`}>
+          <a href="#adm-main" className="adm-skip">
             Aller au contenu
           </a>
           <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} />
-          {mobileOpen && <div className="ad-scrim" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
-          <div className="ad-body">
+          {mobileOpen && <div className="adm-scrim" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
+          <div className="adm-body">
             <Topbar collapsed={collapsed} onToggleCollapse={toggleCollapse} onOpenMobile={() => setMobileOpen(true)} onOpenSearch={() => setPaletteOpen(true)} />
-            <main id="ad-main" className="ad-main" tabIndex={-1}>
+            <main id="adm-main" className="adm-main" tabIndex={-1}>
               <Outlet />
             </main>
           </div>

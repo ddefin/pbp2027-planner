@@ -11,7 +11,7 @@ const MAP = {
 export function StatusBadge({ status }: { status: UserStatus }) {
   const { label, icon: Icon } = MAP[status];
   return (
-    <span className={`ad-badge is-${status}`}>
+    <span className={`adm-badge is-${status}`}>
       <Icon size={13} aria-hidden="true" />
       {label}
     </span>
@@ -20,11 +20,11 @@ export function StatusBadge({ status }: { status: UserStatus }) {
 
 export function RoleBadge({ isAdmin }: { isAdmin: boolean }) {
   return isAdmin ? (
-    <span className="ad-badge is-admin">
+    <span className="adm-badge is-admin">
       <ShieldCheck size={13} aria-hidden="true" />
       Admin
     </span>
   ) : (
-    <span className="ad-badge is-member">Membre</span>
+    <span className="adm-badge is-member">Membre</span>
   );
 }

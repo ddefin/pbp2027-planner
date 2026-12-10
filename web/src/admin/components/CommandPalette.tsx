@@ -70,8 +70,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   let lastGroup = "";
   return (
-    <dialog ref={ref} className="ad-palette" aria-label="Recherche et navigation" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="ad-palette-input">
+    <dialog ref={ref} className="adm-palette" aria-label="Recherche et navigation" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="adm-palette-input">
         <Search size={18} aria-hidden="true" />
         <input
           ref={input}
@@ -81,8 +81,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           aria-label="Rechercher"
           role="combobox"
           aria-expanded="true"
-          aria-controls="ad-palette-list"
-          aria-activedescendant={items[active] ? `ad-opt-${items[active].id}` : undefined}
+          aria-controls="adm-palette-list"
+          aria-activedescendant={items[active] ? `adm-opt-${items[active].id}` : undefined}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
@@ -98,20 +98,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         />
         <kbd>Échap</kbd>
       </div>
-      <ul className="ad-palette-list" id="ad-palette-list" role="listbox">
-        {items.length === 0 && <li className="ad-palette-empty">{loading ? "Recherche…" : q.trim().length < 2 ? "Tape au moins 2 caractères." : "Aucun résultat."}</li>}
+      <ul className="adm-palette-list" id="adm-palette-list" role="listbox">
+        {items.length === 0 && <li className="adm-palette-empty">{loading ? "Recherche…" : q.trim().length < 2 ? "Tape au moins 2 caractères." : "Aucun résultat."}</li>}
         {items.map((it, i) => {
           const head = it.group !== lastGroup ? it.group : null;
           lastGroup = it.group;
           const Icon = it.icon;
           return (
             <li key={it.id} role="presentation">
-              {head && <div className="ad-palette-group">{head}</div>}
-              <div id={`ad-opt-${it.id}`} role="option" aria-selected={i === active} className={`ad-palette-item${i === active ? " is-active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => go(it)}>
+              {head && <div className="adm-palette-group">{head}</div>}
+              <div id={`adm-opt-${it.id}`} role="option" aria-selected={i === active} className={`adm-palette-item${i === active ? " is-active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => go(it)}>
                 <Icon size={16} />
-                <span className="ad-palette-label">{it.label}</span>
-                {it.hint && <span className="ad-palette-hint">{it.hint}</span>}
-                {i === active && <CornerDownLeft size={14} aria-hidden="true" className="ad-palette-enter" />}
+                <span className="adm-palette-label">{it.label}</span>
+                {it.hint && <span className="adm-palette-hint">{it.hint}</span>}
+                {i === active && <CornerDownLeft size={14} aria-hidden="true" className="adm-palette-enter" />}
               </div>
             </li>
           );

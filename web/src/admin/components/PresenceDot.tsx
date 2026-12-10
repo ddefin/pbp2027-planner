@@ -12,9 +12,9 @@ export function presenceLabel(presence: Presence, lastSeenAt: string | null): st
 export function PresenceDot({ presence, lastSeenAt, compact }: { presence: Presence; lastSeenAt: string | null; compact?: boolean }) {
   const label = presenceLabel(presence, lastSeenAt);
   return (
-    <span className={`ad-presence is-${presence}`} title={label}>
+    <span className={`adm-presence is-${presence}`} title={label}>
       <i aria-hidden="true" />
-      {compact ? <span className="ad-sr">{label}</span> : <span>{label}</span>}
+      {compact ? <span className="adm-sr">{label}</span> : <span>{label}</span>}
     </span>
   );
 }

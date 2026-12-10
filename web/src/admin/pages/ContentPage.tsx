@@ -23,7 +23,7 @@ function ContentList({ kind, onDelete, reloadKey }: { kind: ContentKind; onDelet
   const list = useServerList<Row>((p) => listContent<Row>(kind, p), [], [kind, reloadKey]);
   const [search, setSearch] = useDebouncedSearch(list.q, list.update);
   const del = (r: Row) => (
-    <button type="button" className="ad-icon-btn" aria-label="Supprimer ce contenu" title="Supprimer" onClick={() => onDelete(r)}>
+    <button type="button" className="adm-icon-btn" aria-label="Supprimer ce contenu" title="Supprimer" onClick={() => onDelete(r)}>
       <Trash2 size={16} aria-hidden="true" />
     </button>
   );
@@ -36,44 +36,44 @@ function ContentList({ kind, onDelete, reloadKey }: { kind: ContentKind; onDelet
           render: (r) => {
             const m = r as MessageRow;
             return (
-              <span className="ad-stack">
-                <span className="ad-cell-text">
+              <span className="adm-stack">
+                <span className="adm-cell-text">
                   {m.fileName ? <><FileText size={14} aria-hidden="true" /> {m.fileName} </> : null}
-                  {m.text || <em className="ad-muted">(pièce jointe)</em>}
+                  {m.text || <em className="adm-muted">(pièce jointe)</em>}
                 </span>
                 <small>{m.author}</small>
               </span>
             );
           },
         },
-        { key: "at", header: "Date", render: (r) => <span className="ad-muted" title={fmtDateTime(r.at)}>{fmtAgo(r.at)}</span> },
-        { key: "del", header: "", className: "ad-col-actions", render: del },
+        { key: "at", header: "Date", render: (r) => <span className="adm-muted" title={fmtDateTime(r.at)}>{fmtAgo(r.at)}</span> },
+        { key: "del", header: "", className: "adm-col-actions", render: del },
       ];
     if (kind === "pbp-routes")
       return [
-        { key: "label", header: "Tracé", render: (r) => { const x = r as RouteRow; return <span className="ad-stack"><strong>{x.label}</strong><small>{x.fileName} · {x.distanceKm} km · par {x.author}</small></span>; } },
-        { key: "kind", header: "Type", render: (r) => <span className="ad-badge is-member">{(r as RouteRow).kind}</span> },
-        { key: "at", header: "Date", render: (r) => <span className="ad-muted">{fmtAgo(r.at)}</span>, hideOnMobile: true },
-        { key: "del", header: "", className: "ad-col-actions", render: del },
+        { key: "label", header: "Tracé", render: (r) => { const x = r as RouteRow; return <span className="adm-stack"><strong>{x.label}</strong><small>{x.fileName} · {x.distanceKm} km · par {x.author}</small></span>; } },
+        { key: "kind", header: "Type", render: (r) => <span className="adm-badge is-member">{(r as RouteRow).kind}</span> },
+        { key: "at", header: "Date", render: (r) => <span className="adm-muted">{fmtAgo(r.at)}</span>, hideOnMobile: true },
+        { key: "del", header: "", className: "adm-col-actions", render: del },
       ];
     return [
-      { key: "label", header: "Trace", render: (r) => { const x = r as TrackRow; return <span className="ad-stack"><strong>{x.label}</strong><small>BRM {x.catalogEventId}{x.distanceKm ? ` · ${x.distanceKm} km` : ""} · par {x.author}</small></span>; } },
-      { key: "type", header: "Type", render: (r) => <span className="ad-badge is-member">{(r as TrackRow).type}</span> },
-      { key: "at", header: "Date", render: (r) => <span className="ad-muted">{fmtAgo(r.at)}</span>, hideOnMobile: true },
-      { key: "del", header: "", className: "ad-col-actions", render: del },
+      { key: "label", header: "Trace", render: (r) => { const x = r as TrackRow; return <span className="adm-stack"><strong>{x.label}</strong><small>BRM {x.catalogEventId}{x.distanceKm ? ` · ${x.distanceKm} km` : ""} · par {x.author}</small></span>; } },
+      { key: "type", header: "Type", render: (r) => <span className="adm-badge is-member">{(r as TrackRow).type}</span> },
+      { key: "at", header: "Date", render: (r) => <span className="adm-muted">{fmtAgo(r.at)}</span>, hideOnMobile: true },
+      { key: "del", header: "", className: "adm-col-actions", render: del },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
 
   return (
     <>
-      <div className="ad-toolbar">
-        <label className="ad-input-icon">
+      <div className="adm-toolbar">
+        <label className="adm-input-icon">
           <Search size={16} aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher…" aria-label="Rechercher un contenu" />
         </label>
       </div>
-      {list.error && <div className="ad-callout is-danger" role="alert">{list.error}</div>}
+      {list.error && <div className="adm-callout is-danger" role="alert">{list.error}</div>}
       <DataTable
         caption="Contenus"
         columns={columns}
@@ -119,14 +119,14 @@ export function ContentPage() {
   return (
     <>
       <PageHeader title="Contenus" description="Modérer ce qui est partagé avec le groupe. Les roadbooks restent privés et ne sont pas modérables." />
-      <div className="ad-tabs" role="tablist" aria-label="Type de contenu">
+      <div className="adm-tabs" role="tablist" aria-label="Type de contenu">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} className="ad-tab" onClick={() => setParams({ onglet: t.id }, { replace: true })}>
+          <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} className="adm-tab" onClick={() => setParams({ onglet: t.id }, { replace: true })}>
             <t.icon size={16} aria-hidden="true" /> {t.label}
           </button>
         ))}
       </div>
-      <div className="ad-card ad-card-flush" role="tabpanel">
+      <div className="adm-card adm-card-flush" role="tabpanel">
         <ContentList key={tab.kind} kind={tab.kind} onDelete={(r) => (setReason(""), setTarget(r))} reloadKey={reloadKey} />
       </div>
       <Dialog
@@ -137,10 +137,10 @@ export function ContentPage() {
         onSubmit={() => void confirmDelete()}
         footer={
           <>
-            <button type="button" className="ad-btn" onClick={() => setTarget(null)} disabled={busy}>
+            <button type="button" className="adm-btn" onClick={() => setTarget(null)} disabled={busy}>
               Annuler
             </button>
-            <button type="submit" className="ad-btn is-danger" disabled={busy || reason.trim().length < 3}>
+            <button type="submit" className="adm-btn is-danger" disabled={busy || reason.trim().length < 3}>
               {busy ? "Patiente…" : "Supprimer définitivement"}
             </button>
           </>
@@ -149,7 +149,7 @@ export function ContentPage() {
         <p>
           « {label.length > 140 ? `${label.slice(0, 139)}…` : label} » sera supprimé pour tout le monde{tab.kind === "messages" ? ", y compris chez les membres connectés" : ""}. Action irréversible.
         </p>
-        <label className="ad-field">
+        <label className="adm-field">
           <span>Motif (inscrit au journal d'audit)</span>
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={3} required autoFocus placeholder="ex. doublon, contenu hors sujet, demande de l'auteur…" />
         </label>

@@ -17,7 +17,7 @@ import type { UserDetail } from "../types";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="ad-field-ro">
+    <div className="adm-field-ro">
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
@@ -64,13 +64,13 @@ export function UserDetailPage() {
   }
 
   if (error?.code === 404)
-    return <EmptyState icon={UserX} title="Compte introuvable" text="Il a peut-être été supprimé." action={<Link to="/admin/utilisateurs" className="ad-btn">Retour à la liste</Link>} />;
-  if (error) return <div className="ad-callout is-danger" role="alert">{error.text}</div>;
+    return <EmptyState icon={UserX} title="Compte introuvable" text="Il a peut-être été supprimé." action={<Link to="/admin/utilisateurs" className="adm-btn">Retour à la liste</Link>} />;
+  if (error) return <div className="adm-callout is-danger" role="alert">{error.text}</div>;
   if (!data)
     return (
-      <div className="ad-grid-2">
+      <div className="adm-grid-2">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="ad-card">
+          <div key={i} className="adm-card">
             <Skeleton height={20} width="40%" />
             <div style={{ height: 12 }} />
             <Skeleton height={14} />
@@ -86,7 +86,7 @@ export function UserDetailPage() {
   const target = { id: u.id, prenom: u.prenom, email: u.email, isAdmin: u.isAdmin };
   return (
     <>
-      <Link to="/admin/utilisateurs" className="ad-back">
+      <Link to="/admin/utilisateurs" className="adm-back">
         <ArrowLeft size={15} aria-hidden="true" /> Utilisateurs
       </Link>
       <PageHeader
@@ -94,39 +94,39 @@ export function UserDetailPage() {
         description={u.email}
         actions={
           isMe ? (
-            <span className="ad-muted">C'est ton compte</span>
+            <span className="adm-muted">C'est ton compte</span>
           ) : (
             <>
               {u.status === "suspended" ? (
-                <button type="button" className="ad-btn" onClick={() => actions.open("unsuspend", target)}>
+                <button type="button" className="adm-btn" onClick={() => actions.open("unsuspend", target)}>
                   <RotateCcw size={15} aria-hidden="true" /> Réactiver
                 </button>
               ) : (
-                <button type="button" className="ad-btn" onClick={() => actions.open("suspend", target)}>
+                <button type="button" className="adm-btn" onClick={() => actions.open("suspend", target)}>
                   <Ban size={15} aria-hidden="true" /> Suspendre
                 </button>
               )}
-              <button type="button" className="ad-btn" onClick={() => setResetOpen(true)} disabled={u.status === "suspended"} title={u.status === "suspended" ? "Compte suspendu : réactive-le d'abord" : undefined}>
+              <button type="button" className="adm-btn" onClick={() => setResetOpen(true)} disabled={u.status === "suspended"} title={u.status === "suspended" ? "Compte suspendu : réactive-le d'abord" : undefined}>
                 <Mail size={15} aria-hidden="true" /> Lien de mot de passe
               </button>
-              <button type="button" className="ad-btn" onClick={() => actions.open(u.isAdmin ? "demote" : "promote", target)}>
+              <button type="button" className="adm-btn" onClick={() => actions.open(u.isAdmin ? "demote" : "promote", target)}>
                 <ShieldCheck size={15} aria-hidden="true" /> {u.isAdmin ? "Retirer admin" : "Nommer admin"}
               </button>
-              <button type="button" className="ad-btn is-danger" onClick={() => actions.open("delete", target)}>
+              <button type="button" className="adm-btn is-danger" onClick={() => actions.open("delete", target)}>
                 <Trash2 size={15} aria-hidden="true" /> Supprimer
               </button>
             </>
           )
         }
       />
-      <div className="ad-badges-row">
+      <div className="adm-badges-row">
         <Avatar name={u.prenom} avatar={u.avatar} size={40} />
         <StatusBadge status={u.status} />
         <RoleBadge isAdmin={u.isAdmin} />
         <PresenceDot presence={u.presence} lastSeenAt={u.lastSeenAt} />
       </div>
       {u.status === "suspended" && (
-        <div className="ad-callout is-warn">
+        <div className="adm-callout is-warn">
           <Ban size={18} aria-hidden="true" />
           <div>
             Suspendu le {fmtDateTime(u.suspendedAt)} — motif : <em>{u.suspendedReason ?? "non précisé"}</em>
@@ -134,12 +134,12 @@ export function UserDetailPage() {
         </div>
       )}
 
-      <div className="ad-grid-2">
-        <section className="ad-card">
-          <div className="ad-card-head">
+      <div className="adm-grid-2">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Compte</h2>
           </div>
-          <dl className="ad-fields">
+          <dl className="adm-fields">
             <Field label="Inscrit le">{fmtDate(u.createdAt)}</Field>
             <Field label="Club">{u.club ?? "—"}</Field>
             <Field label="Licence">{u.licenceNumero ?? "—"}</Field>
@@ -148,11 +148,11 @@ export function UserDetailPage() {
             <Field label="Liens de réinitialisation valides">{u.activeResetLinks}</Field>
           </dl>
         </section>
-        <section className="ad-card">
-          <div className="ad-card-head">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Données</h2>
           </div>
-          <dl className="ad-fields">
+          <dl className="adm-fields">
             <Field label="Roadbooks">{data.data.roadbooks}</Field>
             <Field label="Messages du groupe">{data.data.messages}</Field>
             <Field label="BRM personnels">{data.data.brm}</Field>
@@ -161,42 +161,42 @@ export function UserDetailPage() {
             <Field label="Telegram">{data.data.telegram ? "lié" : "non"}</Field>
           </dl>
         </section>
-        <section className="ad-card">
-          <div className="ad-card-head">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Appareils connectés</h2>
           </div>
           {data.sessions.length === 0 ? (
             <EmptyState icon={Laptop} title="Aucune session ouverte" />
           ) : (
-            <ul className="ad-list">
+            <ul className="adm-list">
               {data.sessions.map((s, i) => (
                 <li key={i}>
-                  <span className="ad-list-main">
+                  <span className="adm-list-main">
                     <Laptop size={16} aria-hidden="true" />
                     <span>
                       <strong>{s.device}</strong>
                       <small>ouverte le {fmtDate(s.createdAt)}</small>
                     </span>
                   </span>
-                  <span className="ad-muted">{fmtAgo(s.lastSeenAt)}</span>
+                  <span className="adm-muted">{fmtAgo(s.lastSeenAt)}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section className="ad-card">
-          <div className="ad-card-head">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Connexions et mot de passe</h2>
           </div>
           {data.events.length === 0 ? (
             <EmptyState icon={KeyRound} title="Aucun événement" text="Connexions, verrouillages et demandes de mot de passe des 60 derniers jours." />
           ) : (
-            <ul className="ad-timeline">
+            <ul className="adm-timeline">
               {data.events.map((e, i) => {
                 const l = EVENT_LABEL[e.kind] ?? { label: e.kind, tone: "info" as const };
                 return (
                   <li key={i} className={`is-${l.tone}`}>
-                    <span className="ad-tl-time ad-num">{fmtDateTime(e.at)}</span>
+                    <span className="adm-tl-time adm-num">{fmtDateTime(e.at)}</span>
                     <span>{l.label}</span>
                     {e.detail && <small>{e.detail}</small>}
                   </li>
@@ -207,25 +207,25 @@ export function UserDetailPage() {
         </section>
       </div>
 
-      <section className="ad-card">
-        <div className="ad-card-head">
+      <section className="adm-card">
+        <div className="adm-card-head">
           <h2>Historique d'administration</h2>
         </div>
         {data.audit.length === 0 ? (
-          <p className="ad-muted" style={{ margin: 0 }}>
+          <p className="adm-muted" style={{ margin: 0 }}>
             Aucune action d'administration sur ce compte.
           </p>
         ) : (
-          <ul className="ad-list">
+          <ul className="adm-list">
             {data.audit.map((a) => (
               <li key={a.id}>
-                <span className="ad-list-main">
+                <span className="adm-list-main">
                   <span>
                     <strong>{a.actorEmail}</strong> {ACTION_LABEL[a.action] ?? a.action} ce compte
                     {typeof a.metadata?.reason === "string" && <small>Motif : {a.metadata.reason}</small>}
                   </span>
                 </span>
-                <span className="ad-muted">{fmtDateTime(a.at)}</span>
+                <span className="adm-muted">{fmtDateTime(a.at)}</span>
               </li>
             ))}
           </ul>
@@ -239,10 +239,10 @@ export function UserDetailPage() {
         onSubmit={() => void doSendReset()}
         footer={
           <>
-            <button type="button" className="ad-btn" onClick={() => setResetOpen(false)} disabled={resetBusy}>
+            <button type="button" className="adm-btn" onClick={() => setResetOpen(false)} disabled={resetBusy}>
               Annuler
             </button>
-            <button type="submit" className="ad-btn is-primary" disabled={resetBusy}>
+            <button type="submit" className="adm-btn is-primary" disabled={resetBusy}>
               {resetBusy ? "Envoi…" : "Envoyer le lien"}
             </button>
           </>
@@ -251,7 +251,7 @@ export function UserDetailPage() {
         <p>
           Un e-mail part à <strong>{u.email}</strong> avec un lien valable 1 heure. Tu ne vois pas le lien : seul {u.prenom} peut choisir son nouveau mot de passe.
         </p>
-        <p className="ad-muted" style={{ whiteSpace: "normal" }}>
+        <p className="adm-muted" style={{ whiteSpace: "normal" }}>
           Le résultat s'affiche tout de suite (envoyé, ou la cause exacte de l'échec) et l'action est inscrite au journal.
         </p>
       </Dialog>

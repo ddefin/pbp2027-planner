@@ -37,7 +37,7 @@ function RowMenu({ row, me, onAction }: { row: UserRow; me: boolean; onAction: (
     <button
       role="menuitem"
       type="button"
-      className={`ad-menu-item${danger ? " is-danger" : ""}`}
+      className={`adm-menu-item${danger ? " is-danger" : ""}`}
       onClick={() => {
         setOpen(false);
         onAction(k);
@@ -47,19 +47,19 @@ function RowMenu({ row, me, onAction }: { row: UserRow; me: boolean; onAction: (
     </button>
   );
   return (
-    <div className="ad-profile" ref={ref}>
-      <button type="button" className="ad-icon-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions pour ${row.prenom}`} onClick={() => setOpen((v) => !v)}>
+    <div className="adm-profile" ref={ref}>
+      <button type="button" className="adm-icon-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions pour ${row.prenom}`} onClick={() => setOpen((v) => !v)}>
         <MoreHorizontal size={18} aria-hidden="true" />
       </button>
       {open && (
-        <div className="ad-menu" role="menu">
-          <Link role="menuitem" className="ad-menu-item" to={`/admin/utilisateurs/${row.id}`}>
+        <div className="adm-menu" role="menu">
+          <Link role="menuitem" className="adm-menu-item" to={`/admin/utilisateurs/${row.id}`}>
             <Users size={15} aria-hidden="true" /> Voir la fiche
           </Link>
           {!me && (row.status === "suspended" ? item("unsuspend", "Réactiver", RotateCcw) : item("suspend", "Suspendre", Ban))}
           {!me && (row.isAdmin ? item("demote", "Retirer le rôle admin", UserCheck) : item("promote", "Nommer administrateur", UserCheck))}
           {!me && item("delete", "Supprimer…", Trash2, true)}
-          {me && <span className="ad-menu-note">C'est ton compte : actions désactivées.</span>}
+          {me && <span className="adm-menu-note">C'est ton compte : actions désactivées.</span>}
         </div>
       )}
     </div>
@@ -134,7 +134,7 @@ export function UsersPage() {
         header: "Membre",
         sortable: true,
         render: (u) => (
-          <Link to={`/admin/utilisateurs/${u.id}`} className="ad-user-cell">
+          <Link to={`/admin/utilisateurs/${u.id}`} className="adm-user-cell">
             <Avatar name={u.prenom} avatar={u.avatar} size={30} />
             <span>
               <strong>
@@ -147,9 +147,9 @@ export function UsersPage() {
       },
       { key: "role", header: "Rôle", render: (u) => <RoleBadge isAdmin={u.isAdmin} />, hideOnMobile: true },
       { key: "status", header: "Statut", render: (u) => <StatusBadge status={u.status} /> },
-      { key: "createdAt", header: "Inscrit le", sortable: true, render: (u) => <span className="ad-num">{fmtDate(u.createdAt)}</span>, hideOnMobile: true },
+      { key: "createdAt", header: "Inscrit le", sortable: true, render: (u) => <span className="adm-num">{fmtDate(u.createdAt)}</span>, hideOnMobile: true },
       { key: "lastSeenAt", header: "Présence", sortable: true, render: (u) => <PresenceDot presence={u.presence} lastSeenAt={u.lastSeenAt} />, hideOnMobile: true },
-      { key: "actions", header: "", className: "ad-col-actions", render: (u) => <RowMenu row={u} me={u.email === me?.email} onAction={(k) => actions.open(k, u)} /> },
+      { key: "actions", header: "", className: "adm-col-actions", render: (u) => <RowMenu row={u} me={u.email === me?.email} onAction={(k) => actions.open(k, u)} /> },
     ],
     [me, actions],
   );
@@ -178,9 +178,9 @@ export function UsersPage() {
   return (
     <>
       <PageHeader title="Utilisateurs" description="Rechercher, filtrer et gérer les comptes des randonneurs." />
-      <div className="ad-card ad-card-flush">
-        <div className="ad-toolbar">
-          <label className="ad-input-icon">
+      <div className="adm-card adm-card-flush">
+        <div className="adm-toolbar">
+          <label className="adm-input-icon">
             <Search size={16} aria-hidden="true" />
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Prénom, e-mail ou club…" aria-label="Rechercher un compte" />
           </label>
@@ -204,7 +204,7 @@ export function UsersPage() {
           {filtered && (
             <button
               type="button"
-              className="ad-btn is-ghost"
+              className="adm-btn is-ghost"
               onClick={() => {
                 setSearch("");
                 setParams({}, { replace: true });
@@ -216,23 +216,23 @@ export function UsersPage() {
         </div>
 
         {selected.size > 0 && (
-          <div className="ad-bulkbar" role="region" aria-label="Actions sur la sélection">
-            <strong className="ad-num">
+          <div className="adm-bulkbar" role="region" aria-label="Actions sur la sélection">
+            <strong className="adm-num">
               {selected.size} sélectionné{selected.size > 1 ? "s" : ""}
             </strong>
-            <button type="button" className="ad-btn" onClick={() => (setBulkReason(""), setBulk("suspend"))}>
+            <button type="button" className="adm-btn" onClick={() => (setBulkReason(""), setBulk("suspend"))}>
               <Ban size={14} aria-hidden="true" /> Suspendre
             </button>
-            <button type="button" className="ad-btn" onClick={() => setBulk("unsuspend")}>
+            <button type="button" className="adm-btn" onClick={() => setBulk("unsuspend")}>
               <RotateCcw size={14} aria-hidden="true" /> Réactiver
             </button>
-            <button type="button" className="ad-btn is-ghost" onClick={() => setSelected(new Set())}>
+            <button type="button" className="adm-btn is-ghost" onClick={() => setSelected(new Set())}>
               Désélectionner
             </button>
           </div>
         )}
 
-        {error && <div className="ad-callout is-danger" role="alert">{error}</div>}
+        {error && <div className="adm-callout is-danger" role="alert">{error}</div>}
         <DataTable
           caption="Liste des comptes"
           columns={columns}
@@ -267,10 +267,10 @@ export function UsersPage() {
         onSubmit={() => void runBulk()}
         footer={
           <>
-            <button type="button" className="ad-btn" onClick={() => setBulk(null)} disabled={bulkBusy}>
+            <button type="button" className="adm-btn" onClick={() => setBulk(null)} disabled={bulkBusy}>
               Annuler
             </button>
-            <button type="submit" className={`ad-btn ${bulk === "suspend" ? "is-danger" : "is-primary"}`} disabled={bulkBusy || (bulk === "suspend" && bulkReason.trim().length < 3)}>
+            <button type="submit" className={`adm-btn ${bulk === "suspend" ? "is-danger" : "is-primary"}`} disabled={bulkBusy || (bulk === "suspend" && bulkReason.trim().length < 3)}>
               {bulkBusy ? "Patiente…" : "Confirmer"}
             </button>
           </>
@@ -279,7 +279,7 @@ export function UsersPage() {
         {bulk === "suspend" ? (
           <>
             <p>Les comptes sélectionnés ne pourront plus se connecter. Ton propre compte et le dernier administrateur actif sont ignorés.</p>
-            <label className="ad-field">
+            <label className="adm-field">
               <span>Motif (visible dans le journal)</span>
               <textarea value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} maxLength={300} rows={3} required />
             </label>

@@ -49,54 +49,54 @@ export function AnnouncementsPage() {
   return (
     <>
       <PageHeader title="Annonces" description="Publier un message à tous les membres actifs : il arrive dans la cloche du site, et sur Telegram pour ceux qui ont lié leur compte." />
-      <section className="ad-card">
-        <label className="ad-field">
+      <section className="adm-card">
+        <label className="adm-field">
           <span>Message</span>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={MAX} rows={4} placeholder="ex. Sortie de reconnaissance dimanche, départ 8 h à Rambouillet." />
         </label>
-        <div className="ad-announce-foot">
-          <label className="ad-check">
+        <div className="adm-announce-foot">
+          <label className="adm-check">
             <input type="checkbox" checked={telegram} onChange={(e) => setTelegram(e.target.checked)} />
             <span>
               Envoyer aussi sur Telegram{recipients ? ` (${recipients.telegram} compte${recipients.telegram > 1 ? "s" : ""} lié${recipients.telegram > 1 ? "s" : ""})` : ""}
             </span>
           </label>
-          <span className="ad-muted ad-num">
+          <span className="adm-muted adm-num">
             {text.length} / {MAX}
           </span>
         </div>
         {text.length >= 3 && (
-          <div className="ad-preview" aria-label="Aperçu de la notification">
-            <span className="ad-muted">Aperçu dans la cloche</span>
+          <div className="adm-preview" aria-label="Aperçu de la notification">
+            <span className="adm-muted">Aperçu dans la cloche</span>
             <p>📣 Annonce : {text}</p>
           </div>
         )}
-        <button type="button" className="ad-btn is-primary" disabled={!check.success} onClick={() => setConfirm(true)}>
+        <button type="button" className="adm-btn is-primary" disabled={!check.success} onClick={() => setConfirm(true)}>
           <Send size={15} aria-hidden="true" /> Envoyer{recipients ? ` à ${recipients.members} membre${recipients.members > 1 ? "s" : ""}` : ""}
         </button>
       </section>
 
-      <section className="ad-card">
-        <div className="ad-card-head">
+      <section className="adm-card">
+        <div className="adm-card-head">
           <h2>Annonces envoyées</h2>
         </div>
-        {error && <div className="ad-callout is-danger" role="alert">{error}</div>}
+        {error && <div className="adm-callout is-danger" role="alert">{error}</div>}
         {!history && !error ? (
           <Skeleton height={18} />
         ) : history && history.length > 0 ? (
-          <ul className="ad-list">
+          <ul className="adm-list">
             {history.map((a) => (
               <li key={a.id}>
-                <span className="ad-list-main">
+                <span className="adm-list-main">
                   <span>
-                    <span className="ad-announce-text">{a.message}</span>
+                    <span className="adm-announce-text">{a.message}</span>
                     <small>
                       {a.actorEmail} · {a.recipients} membre{a.recipients > 1 ? "s" : ""}
                       {a.telegramSent ? ` · ${a.telegramSent} sur Telegram` : ""}
                     </small>
                   </span>
                 </span>
-                <span className="ad-muted">{fmtDateTime(a.at)}</span>
+                <span className="adm-muted">{fmtDateTime(a.at)}</span>
               </li>
             ))}
           </ul>
@@ -112,16 +112,16 @@ export function AnnouncementsPage() {
         onSubmit={() => void send()}
         footer={
           <>
-            <button type="button" className="ad-btn" onClick={() => setConfirm(false)} disabled={busy}>
+            <button type="button" className="adm-btn" onClick={() => setConfirm(false)} disabled={busy}>
               Annuler
             </button>
-            <button type="submit" className="ad-btn is-primary" disabled={busy}>
+            <button type="submit" className="adm-btn is-primary" disabled={busy}>
               {busy ? "Envoi…" : `Envoyer à ${recipients?.members ?? "tous les"} membres`}
             </button>
           </>
         }
       >
-        <div className="ad-preview">
+        <div className="adm-preview">
           <p>📣 Annonce : {text}</p>
         </div>
         <p>

@@ -59,7 +59,7 @@ export function OverviewPage() {
         title="Vue d'ensemble"
         description={data ? `${fmtNum(data.totals.members)} membres · ${fmtNum(data.totals.admins)} administrateur${data.totals.admins > 1 ? "s" : ""} · ${fmtNum(data.totals.suspended)} suspendu${data.totals.suspended > 1 ? "s" : ""}` : undefined}
         actions={
-          <div className="ad-seg" role="group" aria-label="Période">
+          <div className="adm-seg" role="group" aria-label="Période">
             {PERIODS.map((p) => (
               <button key={p.id} type="button" aria-pressed={period === p.id} onClick={() => setParams({ periode: p.id }, { replace: true })}>
                 {p.label}
@@ -68,21 +68,21 @@ export function OverviewPage() {
           </div>
         }
       />
-      {error && <div className="ad-callout is-danger" role="alert">{error}</div>}
+      {error && <div className="adm-callout is-danger" role="alert">{error}</div>}
 
-      <div className="ad-grid-2 ad-top-cards">
-        <section className="ad-card" aria-labelledby="ad-att-title">
-          <div className="ad-card-head">
-            <h2 id="ad-att-title">À surveiller</h2>
+      <div className="adm-grid-2 adm-top-cards">
+        <section className="adm-card" aria-labelledby="adm-att-title">
+          <div className="adm-card-head">
+            <h2 id="adm-att-title">À surveiller</h2>
           </div>
           {attention === null ? (
             <Skeleton height={18} />
           ) : attention.length === 0 ? (
-            <p className="ad-allgood">
+            <p className="adm-allgood">
               <CheckCircle2 size={18} aria-hidden="true" /> Tout va bien : rien à signaler.
             </p>
           ) : (
-            <ul className="ad-attention">
+            <ul className="adm-attention">
               {attention.map((a, i) => (
                 <li key={`${a.kind}-${i}`} className={`is-${a.level}`}>
                   <CircleAlert size={16} aria-hidden="true" />
@@ -95,20 +95,20 @@ export function OverviewPage() {
             </ul>
           )}
         </section>
-        <section className="ad-card" aria-labelledby="ad-online-title">
-          <div className="ad-card-head">
-            <h2 id="ad-online-title">
-              <span className="ad-presence is-online"><i aria-hidden="true" /></span> En ligne maintenant
-              {data ? <span className="ad-count ad-num">{data.online.count}</span> : null}
+        <section className="adm-card" aria-labelledby="adm-online-title">
+          <div className="adm-card-head">
+            <h2 id="adm-online-title">
+              <span className="adm-presence is-online"><i aria-hidden="true" /></span> En ligne maintenant
+              {data ? <span className="adm-count adm-num">{data.online.count}</span> : null}
             </h2>
             <Link to="/admin/utilisateurs?presence=online">Voir</Link>
           </div>
           {!data ? (
             <Skeleton height={18} />
           ) : data.online.count === 0 ? (
-            <p className="ad-muted" style={{ margin: 0 }}>Personne d'autre que toi pour l'instant.</p>
+            <p className="adm-muted" style={{ margin: 0 }}>Personne d'autre que toi pour l'instant.</p>
           ) : (
-            <ul className="ad-online">
+            <ul className="adm-online">
               {data.online.users.map((u) => (
                 <li key={u.id}>
                   <Link to={`/admin/utilisateurs/${u.id}`}>
@@ -118,45 +118,45 @@ export function OverviewPage() {
               ))}
             </ul>
           )}
-          <p className="ad-muted ad-legend">
-            <span className="ad-presence is-online"><i aria-hidden="true" /> en ligne</span>
-            <span className="ad-presence is-recent"><i aria-hidden="true" /> vu sous 72 h</span>
-            <span className="ad-presence is-away"><i aria-hidden="true" /> absent +72 h</span>
+          <p className="adm-muted adm-legend">
+            <span className="adm-presence is-online"><i aria-hidden="true" /> en ligne</span>
+            <span className="adm-presence is-recent"><i aria-hidden="true" /> vu sous 72 h</span>
+            <span className="adm-presence is-away"><i aria-hidden="true" /> absent +72 h</span>
           </p>
         </section>
       </div>
 
-      <div className="ad-kpis">
+      <div className="adm-kpis">
         <KpiCard icon={Users} label="Membres actifs" kpi={k?.active} loading={loading} hint="vus sur la période" />
         <KpiCard icon={UserPlus} label="Nouveaux inscrits" kpi={k?.newUsers} loading={loading} />
         <KpiCard icon={Activity} label="Activité" kpi={k?.activity} loading={loading} hint={k ? `${fmtNum(k.activity.messages)} messages · ${fmtNum(k.activity.checkins)} pointages` : undefined} />
         <KpiCard icon={AlertTriangle} label="Incidents de compte" kpi={k?.incidents} loading={loading} goodWhenUp={false} hint={k?.incidents.partial ? "60 derniers jours au plus (journal conservé 60 j)" : "mails échoués, verrouillages, liens refusés"} />
       </div>
 
-      <section className="ad-card">
+      <section className="adm-card">
         {loading && !data ? <Skeleton height={240} radius={10} /> : data ? <ActivityChart series={data.series} /> : null}
       </section>
 
-      <div className="ad-grid-2">
-        <section className="ad-card">
-          <div className="ad-card-head">
+      <div className="adm-grid-2">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Dernières inscriptions</h2>
             <Link to="/admin/utilisateurs?tri=createdAt&ordre=desc">Tout voir</Link>
           </div>
           {loading && !data ? (
-            <div className="ad-list">{[0, 1, 2].map((i) => <Skeleton key={i} height={18} />)}</div>
+            <div className="adm-list">{[0, 1, 2].map((i) => <Skeleton key={i} height={18} />)}</div>
           ) : data && data.recentUsers.length > 0 ? (
-            <ul className="ad-list">
+            <ul className="adm-list">
               {data.recentUsers.map((u) => (
                 <li key={u.id}>
-                  <Link to={`/admin/utilisateurs/${u.id}`} className="ad-list-main">
+                  <Link to={`/admin/utilisateurs/${u.id}`} className="adm-list-main">
                     <Avatar name={u.prenom} avatar={u.avatar} size={30} />
                     <span>
                       <strong>{u.prenom}</strong>
                       <small>{u.email}</small>
                     </span>
                   </Link>
-                  <span className="ad-muted">{fmtAgo(u.createdAt)}</span>
+                  <span className="adm-muted">{fmtAgo(u.createdAt)}</span>
                 </li>
               ))}
             </ul>
@@ -164,23 +164,23 @@ export function OverviewPage() {
             <EmptyState icon={UserPlus} title="Aucune inscription" />
           )}
         </section>
-        <section className="ad-card">
-          <div className="ad-card-head">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <h2>Dernières actions d'administration</h2>
             <Link to="/admin/journaux">Journal complet</Link>
           </div>
           {loading && !data ? (
-            <div className="ad-list">{[0, 1, 2].map((i) => <Skeleton key={i} height={18} />)}</div>
+            <div className="adm-list">{[0, 1, 2].map((i) => <Skeleton key={i} height={18} />)}</div>
           ) : data && data.recentAudit.length > 0 ? (
-            <ul className="ad-list">
+            <ul className="adm-list">
               {data.recentAudit.map((a) => (
                 <li key={a.id}>
-                  <span className="ad-list-main">
+                  <span className="adm-list-main">
                     <span>
                       <strong>{a.actorEmail}</strong> {ACTION_LABEL[a.action] ?? a.action} <strong>{a.targetLabel}</strong>
                     </span>
                   </span>
-                  <span className="ad-muted">{fmtAgo(a.at)}</span>
+                  <span className="adm-muted">{fmtAgo(a.at)}</span>
                 </li>
               ))}
             </ul>
