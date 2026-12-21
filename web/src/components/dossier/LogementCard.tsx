@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, MapPin, Navigation, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, MapPin, Navigation, Search, Trash2, Users } from "lucide-react";
 import { analyseDossierFile, searchHebergement, type BookingSuggestions, type DossierFile, type PlaceSuggestion } from "../../api/brmDossier";
 import { Pieces } from "./Pieces";
 import {
@@ -34,6 +34,10 @@ export function LogementCard({
   onDelete,
   onUpload,
   onRemoveFile,
+  owner,
+  teamNames,
+  onTogglePartage,
+  canRemoveFile,
 }: {
   index: number;
   count: number;
@@ -47,6 +51,12 @@ export function LogementCard({
   onDelete: () => void;
   onUpload: (file: File) => Promise<void>;
   onRemoveFile: (fileId: string) => Promise<void>;
+  // Logement commun d'un coéquipier : son prénom (ni déplacement, ni suppression ici).
+  owner?: string;
+  // Équipe du brevet (hors soi) : permet de rendre SON logement commun.
+  teamNames?: string[] | null;
+  onTogglePartage?: (partage: boolean) => Promise<void>;
+  canRemoveFile?: (file: DossierFile) => boolean;
 }) {
   const l = value;
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
@@ -54,6 +64,8 @@ export function LogementCard({
   const [searchMsg, setSearchMsg] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [analyseMsg, setAnalyseMsg] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const canManage = !owner;
 
   const set = (k: keyof LogementForm) => (e: { target: { value: string } }) => onChange({ [k]: e.target.value });
   const title = l.libelle.trim() || `Logement ${index + 1}`;
@@ -136,21 +148,18 @@ export function LogementCard({
             )}
           </span>
         </button>
+        {(owner || l.partage) && (
+          <span className="dz-pill is-shared" title={owner ? `Logement commun ajouté par ${owner}` : "Commun à l'équipe"}>
+            <Users size={12} aria-hidden="true" /> {owner ? `De ${owner}` : "Commun"}
+          </span>
+        )}
         <span className={`dz-pill ${complete ? "is-ok" : "is-todo"}`}>{complete ? "Complet" : "À compléter"}</span>
         <span className="dz-lodging-tools">
-          {count > 1 && (
-            <>
-              <button type="button" className="dz-icon-btn" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Monter ${title}`} title="Monter">
-                <ArrowUp size={16} aria-hidden="true" />
-              </button>
-              <button type="button" className="dz-icon-btn" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Descendre ${title}`} title="Descendre">
-                <ArrowDown size={16} aria-hidden="true" />
-              </button>
-            </>
-          )}
+          {canManage && (
           <button type="button" className="dz-icon-btn is-danger" onClick={onDelete} aria-label={`Supprimer ${title}`} title="Supprimer ce logement">
             <Trash2 size={16} aria-hidden="true" />
           </button>
+          )}
           <button type="button" className="dz-icon-btn" onClick={onToggle} aria-label={expanded ? "Replier" : "Déplier"} aria-expanded={expanded}>
             <ChevronDown size={18} aria-hidden="true" className="dz-chevron" />
           </button>
@@ -172,6 +181,34 @@ export function LogementCard({
 
       {expanded && (
         <div className="dz-lodging-body" id={id("body")}>
+          {owner && <p className="dz-shared-note">Logement commun ajouté par {owner} : tes modifications et tes documents sont visibles par l'équipe.</p>}
+          {canManage && teamNames && onTogglePartage && (
+            <label className="dz-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={l.partage}
+                disabled={sharing}
+                onChange={async (e) => {
+                  setSharing(true);
+                  try {
+                    await onTogglePartage(e.target.checked);
+                  } finally {
+                    setSharing(false);
+                  }
+                }}
+              />
+              <span className="dz-switch-track" aria-hidden="true" />
+              <span>
+                <strong>Logement commun</strong>
+                <small>
+                  {l.partage
+                    ? `Visible et modifiable par ${teamNames.join(", ") || "l'équipe"}, avec ses documents.`
+                    : `Partage ce logement avec ${teamNames.join(", ") || "l'équipe"} pour éviter de le saisir deux fois.`}
+                </small>
+              </span>
+            </label>
+          )}
           <div className="dz-field">
             <label htmlFor={id("libelle")}>Étape</label>
             <input id={id("libelle")} type="text" maxLength={60} placeholder={`Logement ${index + 1}`} value={l.libelle} onChange={set("libelle")} />
@@ -265,6 +302,7 @@ export function LogementCard({
               onUpload={onUpload}
               onRemove={onRemoveFile}
               onAnalyse={handleAnalyse}
+              canRemove={canRemoveFile}
             />
             {analyseMsg && (
               <p role="status" className="dz-help">

@@ -15,6 +15,7 @@ export function Pieces({
   onUpload,
   onRemove,
   onAnalyse,
+  canRemove = () => true,
 }: {
   brmEventId: string;
   files: DossierFile[];
@@ -22,6 +23,7 @@ export function Pieces({
   onUpload: (file: File) => Promise<void>;
   onRemove: (fileId: string) => Promise<void>;
   onAnalyse?: (file: DossierFile) => Promise<void>;
+  canRemove?: (file: DossierFile) => boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,16 +93,18 @@ export function Pieces({
                       {busy === `a-${file.id}` ? "Lecture…" : "Pré-remplir"}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="dz-icon-btn"
-                    disabled={busy !== null}
-                    onClick={() => handleRemove(file)}
-                    aria-label={`Supprimer ${file.fileName}`}
-                    title="Supprimer"
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
+                  {canRemove(file) && (
+                    <button
+                      type="button"
+                      className="dz-icon-btn"
+                      disabled={busy !== null}
+                      onClick={() => handleRemove(file)}
+                      aria-label={`Supprimer ${file.fileName}`}
+                      title="Supprimer"
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  )}
                 </span>
               </li>
             );

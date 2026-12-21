@@ -22,6 +22,7 @@ export interface LogementForm {
   ref: string;
   annulation: string;
   notes: string;
+  partage: boolean;
 }
 
 export function toForm(h: Hebergement): LogementForm {
@@ -38,12 +39,22 @@ export function toForm(h: Hebergement): LogementForm {
     ref: h.ref ?? "",
     annulation: h.annulation ?? "",
     notes: h.notes ?? "",
+    partage: h.partage ?? false,
   };
 }
 
-export function toInput(l: LogementForm): HebergementInput {
-  return { ...l, lat: l.lat, lon: l.lon };
+const TEXT_FIELDS = ["libelle", "nom", "adresse", "arrivee", "depart", "lien", "ref", "annulation", "notes"] as const;
+
+// Seuls les champs modifiés depuis le dernier enregistrement partent au serveur : un coéquipier
+// qui a complété un logement commun entre-temps ne voit pas sa saisie écrasée.
+export function diffLogement(cur: LogementForm, base?: LogementForm): Omit<HebergementInput, "id"> {
+  const out: Record<string, unknown> = {};
+  for (const k of TEXT_FIELDS) if (!base || cur[k] !== base[k]) out[k] = cur[k];
+  if (!base || cur.lat !== base.lat || cur.lon !== base.lon) Object.assign(out, { lat: cur.lat, lon: cur.lon });
+  return out;
 }
+
+export const sameLogement = (a: LogementForm, b?: LogementForm) => !!b && Object.keys(diffLogement(a, b)).length === 0;
 
 // Complet = nom et dates renseignés (ne préjuge pas d'une réservation confirmée).
 export const isComplete = (l: LogementForm) => Boolean(l.nom.trim() && l.arrivee && l.depart);
