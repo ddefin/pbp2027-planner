@@ -37,6 +37,7 @@ model User {
   brmEvents              BrmEvent[]
   brmParticipations      BrmParticipation[]
   brmDossiers            BrmDossier[]
+  brmEquipes             BrmEquipeMembre[]
   webhookSubscriptions   WebhookSubscription[]
   groupMessages          GroupMessage[]
   sentDirectMessages     DirectMessage[]       @relation("DmSender")
@@ -703,6 +704,8 @@ model BrmDossierFile {
   fileName     String
   fileMimeType String
   filePath     String
+  // Qui a déposé la pièce (un coéquipier peut joindre un document à un logement commun).
+  uploadedById  String?
   // Logement auquel la pièce se rapporte (pièces d'hébergement) ; null pour les autres.
   hebergementId String?
   hebergement   BrmHebergement? @relation(fields: [hebergementId], references: [id], onDelete: SetNull)
@@ -729,9 +732,50 @@ model BrmHebergement {
   ref        String?
   annulation String?
   notes      String?
+  // Logement commun : visible et modifiable par l'équipe du brevet (null = privé).
+  equipeId   String?
+  equipe     BrmEquipe?       @relation(fields: [equipeId], references: [id], onDelete: SetNull)
   files      BrmDossierFile[]
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 
   @@index([dossierId, position])
+  @@index([equipeId])
+}
+
+// Équipe d'un brevet du calendrier : quelques randonneurs qui le préparent ensemble
+// (invitation). Ils partagent l'organisation ci-dessous et les logements marqués communs ;
+// le reste de leur dossier reste privé.
+model BrmEquipe {
+  id             String            @id @default(cuid())
+  catalogEventId String
+  rdvDate        DateTime?
+  rdvHeure       String?
+  rdvLieu        String?
+  departHeure    String?
+  departAdresse  String?
+  transport      String?
+  notes          String?
+  updatedById    String?
+  membres        BrmEquipeMembre[]
+  hebergements   BrmHebergement[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([catalogEventId])
+}
+
+model BrmEquipeMembre {
+  id             String    @id @default(cuid())
+  equipeId       String
+  equipe         BrmEquipe @relation(fields: [equipeId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Recopié de l'équipe : une seule équipe par personne et par brevet.
+  catalogEventId String
+  addedById      String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([userId, catalogEventId])
+  @@index([equipeId])
 }

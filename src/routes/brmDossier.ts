@@ -52,7 +52,7 @@ export function matchesSignature(mime: string, b: Buffer): boolean {
 }
 
 // Champ texte facultatif : une chaîne vide efface la valeur (null en base).
-const optText = (max: number) =>
+export const optText = (max: number) =>
   z
     .string()
     .trim()
@@ -63,7 +63,7 @@ const optText = (max: number) =>
 
 // Lien : http(s) uniquement. Un « javascript: » collé dans le champ ne doit jamais devenir
 // un lien cliquable dans l'interface.
-const optUrl = z
+export const optUrl = z
   .string()
   .trim()
   .max(500)
@@ -72,7 +72,7 @@ const optUrl = z
   .nullable()
   .optional();
 
-const optDate = z
+export const optDate = z
   .string()
   .trim()
   .transform((v) => (v === "" ? null : v))
@@ -102,7 +102,7 @@ const dossierSchema = z.object({
 // Un logement (nuit) du dossier. `id` obligatoire à l'enregistrement : on ne met à jour que des
 // logements existants, créés par POST …/hebergements (ce qui leur donne un identifiant tout de
 // suite, pour y joindre des pièces avant même le premier enregistrement).
-const hebergementSchema = z.object({
+export const hebergementSchema = z.object({
   id: z.string().min(1).max(40),
   libelle: optText(60),
   nom: optText(120),
@@ -136,11 +136,11 @@ const LEGACY_FIELDS = {
   hebergementNotes: "notes",
 } as const;
 
-type HebInput = Partial<Omit<z.infer<typeof hebergementSchema>, "id">>;
+export type HebInput = Partial<Omit<z.infer<typeof hebergementSchema>, "id">>;
 
 const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00.000Z`));
 
-function hebergementData(h: HebInput) {
+export function hebergementData(h: HebInput) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(h)) {
     if (v === undefined) continue;
@@ -150,9 +150,12 @@ function hebergementData(h: HebInput) {
 }
 
 // Erreur de saisie d'un logement, ou null : coordonnées par paire, départ après l'arrivée.
-function hebergementError(h: HebInput): string | null {
+// `current` : dates déjà en base, pour un envoi partiel (seuls les champs modifiés).
+export function hebergementError(h: HebInput, current?: { arrivee: Date | null; depart: Date | null }): string | null {
   if ((h.lat === undefined) !== (h.lon === undefined) || (h.lat === null) !== (h.lon === null)) return "invalid_coords";
-  if (h.arrivee && h.depart && h.depart < h.arrivee) return "invalid_dates";
+  const arrivee = h.arrivee !== undefined ? h.arrivee : day(current?.arrivee ?? null);
+  const depart = h.depart !== undefined ? h.depart : day(current?.depart ?? null);
+  if (arrivee && depart && depart < arrivee) return "invalid_dates";
   return null;
 }
 
@@ -161,14 +164,40 @@ type DossierRow = NonNullable<Awaited<ReturnType<typeof loadDossier>>>;
 // Un dossier se range sous une « clé » : l'identifiant d'un BRM perso (cuid) ou « cat-<id> »
 // pour un BRM du calendrier. Les deux familles ne peuvent pas se confondre (un cuid ne
 // commence jamais par « cat- » et ne contient pas 16 caractères hexadécimaux après).
-const CATALOG_KEY = /^cat-([0-9a-f]{16})$/;
+export const CATALOG_KEY = /^cat-([0-9a-f]{16})$/;
 
-interface Scope {
+export interface Scope {
   key: string;
   lieu: () => Promise<string | null>; // chargé seulement pour la recherche d'adresse
   where: { brmEventId: string } | { userId_catalogEventId: { userId: string; catalogEventId: string } };
   create: { brmEventId: string } | { userId: string; catalogEventId: string };
   owns: (d: { brmEventId: string | null; userId: string | null; catalogEventId: string | null }) => boolean;
+  catalogEventId: string | null;
+}
+
+// Équipe de la personne pour ce brevet du calendrier (au plus une), ou null.
+export async function myEquipeId(userId: string, catalogEventId: string | null): Promise<string | null> {
+  if (!catalogEventId) return null;
+  const m = await prisma.brmEquipeMembre.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { equipeId: true } });
+  return m?.equipeId ?? null;
+}
+
+// Logement accessible : dans son propre dossier (« owner ») ou commun à son équipe (« team »).
+async function hebergementAccess(userId: string, scope: Scope, h: { equipeId: string | null; dossier: { brmEventId: string | null; userId: string | null; catalogEventId: string | null } }) {
+  if (scope.owns(h.dossier)) return "owner" as const;
+  if (h.equipeId && h.dossier.catalogEventId === scope.catalogEventId && (await myEquipeId(userId, scope.catalogEventId)) === h.equipeId) return "team" as const;
+  return null;
+}
+
+// Pièce accessible : celles de son dossier, ou celles d'un logement commun de son équipe.
+async function fileAccess(
+  userId: string,
+  scope: Scope,
+  f: { dossier: { brmEventId: string | null; userId: string | null; catalogEventId: string | null }; hebergement: { equipeId: string | null } | null },
+) {
+  if (scope.owns(f.dossier)) return "owner" as const;
+  if (f.hebergement) return hebergementAccess(userId, scope, { equipeId: f.hebergement.equipeId, dossier: f.dossier });
+  return null;
 }
 
 async function loadDossier(scope: Scope) {
@@ -181,7 +210,7 @@ async function loadDossier(scope: Scope) {
   });
 }
 
-async function catalogVille(catalogEventId: string): Promise<string | null> {
+export async function catalogVille(catalogEventId: string): Promise<string | null> {
   try {
     const events = await fetchFranceBrmCatalog({ from: CATALOG_FROM, to: CATALOG_TO, distances: CALENDAR_DISTANCES });
     return events.find((e) => e.id === catalogEventId)?.ville ?? null;
@@ -190,11 +219,11 @@ async function catalogVille(catalogEventId: string): Promise<string | null> {
   }
 }
 
-function day(d: Date | null): string | null {
+export function day(d: Date | null): string | null {
   return d ? d.toISOString().slice(0, 10) : null;
 }
 
-function serializeHebergement(h: DossierRow["hebergements"][number]) {
+export function serializeHebergement(h: DossierRow["hebergements"][number]) {
   return {
     id: h.id,
     position: h.position,
@@ -209,10 +238,11 @@ function serializeHebergement(h: DossierRow["hebergements"][number]) {
     ref: h.ref,
     annulation: h.annulation,
     notes: h.notes,
+    partage: Boolean(h.equipeId),
   };
 }
 
-function serializeFile(f: { id: string; kind: string; fileName: string; fileMimeType: string; hebergementId: string | null; createdAt: Date }) {
+export function serializeFile(f: { id: string; kind: string; fileName: string; fileMimeType: string; hebergementId: string | null; createdAt: Date }) {
   return {
     id: f.id,
     kind: f.kind,
@@ -260,21 +290,24 @@ async function firstHebergementId(dossierId: string): Promise<string> {
 // Retrouve le BRM visé ET vérifie qu'il est à la personne connectée (sinon null → 404).
 // BRM du calendrier : la personne doit l'avoir choisi (participation) ou y avoir déjà un
 // dossier (qui reste accessible même si elle retire ensuite son choix).
-async function resolveScope(userId: string, key: string): Promise<Scope | null> {
+export async function resolveScope(userId: string, key: string): Promise<Scope | null> {
   const cat = CATALOG_KEY.exec(key);
   if (cat) {
     const catalogEventId = cat[1];
-    const [participation, existing] = await Promise.all([
+    const [participation, existing, membre] = await Promise.all([
       prisma.brmParticipation.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { id: true } }),
       prisma.brmDossier.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { id: true } }),
+      prisma.brmEquipeMembre.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { id: true } }),
     ]);
-    if (!participation && !existing) return null;
+    // Invité dans une équipe : accès à son propre dossier même sans avoir encore choisi le brevet.
+    if (!participation && !existing && !membre) return null;
     return {
       key,
       lieu: () => catalogVille(catalogEventId),
       where: { userId_catalogEventId: { userId, catalogEventId } },
       create: { userId, catalogEventId },
       owns: (d) => d.userId === userId && d.catalogEventId === catalogEventId,
+      catalogEventId,
     };
   }
   const e = await prisma.brmEvent.findUnique({ where: { id: key }, select: { id: true, userId: true, lieu: true } });
@@ -285,11 +318,12 @@ async function resolveScope(userId: string, key: string): Promise<Scope | null> 
     where: { brmEventId: key },
     create: { brmEventId: key },
     owns: (d) => d.brmEventId === key,
+    catalogEventId: null,
   };
 }
 
 // Nom de fichier sûr pour l'en-tête HTTP : sans guillemet, retour à la ligne ni séparateur de chemin.
-function safeFileName(name: string): string {
+export function safeFileName(name: string): string {
   const cleaned = name.replace(/[\r\n"\\/]/g, "_").replace(/[^\x20-\x7e\u00a0-\uffff]/g, "_").trim();
   return cleaned.slice(0, 120) || "document";
 }
@@ -361,10 +395,7 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const hasLegacy = Object.keys(legacy).length > 0;
     if (hasLegacy && p.hebergements) return reply.code(400).send({ error: "invalid_input" });
 
-    for (const h of [legacy, ...(p.hebergements ?? [])]) {
-      const err = hebergementError(h);
-      if (err) return reply.code(400).send({ error: err });
-    }
+    if (hebergementError(legacy)) return reply.code(400).send({ error: hebergementError(legacy) });
 
     const dossier = await prisma.brmDossier.upsert({
       where: scope.where,
@@ -374,9 +405,14 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     });
 
     if (p.hebergements) {
-      const existing = await prisma.brmHebergement.findMany({ where: { dossierId: dossier.id }, select: { id: true } });
-      const known = new Set(existing.map((h) => h.id));
+      const existing = await prisma.brmHebergement.findMany({ where: { dossierId: dossier.id }, select: { id: true, arrivee: true, depart: true } });
+      const known = new Map(existing.map((h) => [h.id, h]));
       if (p.hebergements.some((h) => !known.has(h.id))) return reply.code(400).send({ error: "unknown_hebergement" });
+      // L'interface n'envoie que les champs modifiés : on vérifie les dates avec celles déjà en base.
+      for (const { id: hid, ...h } of p.hebergements) {
+        const err = hebergementError(h, known.get(hid) as { arrivee: Date | null; depart: Date | null } | undefined);
+        if (err) return reply.code(400).send({ error: err });
+      }
       // L'ordre de la liste devient l'ordre d'affichage (nuit 1, nuit 2…).
       await prisma.$transaction(
         p.hebergements.map(({ id, ...h }, position) =>
@@ -417,6 +453,28 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const full = await loadDossier(scope);
     reply.header("cache-control", "private, no-store");
     return reply.code(201).send({ hebergementId: created.id, dossier: full ? serialize(full) : null });
+  });
+
+  // Rend un de SES logements commun à son équipe (ou de nouveau privé).
+  app.put("/brm/:brmEventId/dossier/hebergements/:hebergementId/partage", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId, hebergementId } = request.params as { brmEventId: string; hebergementId: string };
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
+    const body = z.object({ partage: z.boolean() }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "invalid_input" });
+
+    const h = await prisma.brmHebergement.findUnique({ where: { id: hebergementId }, include: { dossier: true } });
+    if (!h || !scope.owns(h.dossier)) return reply.code(404).send({ error: "not_found" });
+    const equipeId = await myEquipeId(user.id, scope.catalogEventId);
+    if (body.data.partage && !equipeId) return reply.code(409).send({ error: "no_equipe" });
+
+    await prisma.brmHebergement.update({ where: { id: hebergementId }, data: { equipeId: body.data.partage ? equipeId : null } });
+    const full = await loadDossier(scope);
+    reply.header("cache-control", "private, no-store");
+    return reply.send({ dossier: full ? serialize(full) : null });
   });
 
   // Retire un logement. Ses pièces ne sont PAS supprimées : elles passent dans « Autres pièces ».
@@ -494,30 +552,28 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (file.file.truncated || buffer.length > MAX_FILE_BYTES) return reply.code(413).send({ error: "file_too_large" });
     if (!matchesSignature(mimeType, buffer)) return reply.code(400).send({ error: "invalid_file_type" });
 
-    const dossier = await prisma.brmDossier.upsert({
-      where: scope.where,
-      create: scope.create,
-      update: {},
-      select: { id: true },
-    });
+    // Pièce d'hébergement : rattachée au logement indiqué — le sien, ou un logement commun de
+    // son équipe (la pièce rejoint alors le dossier de celui qui a créé le logement) —, sinon au premier.
+    let dossierId: string;
+    let hebergementId: string | null = null;
+    const target = query.hebergementId
+      ? await prisma.brmHebergement.findUnique({ where: { id: query.hebergementId }, include: { dossier: true } })
+      : null;
+    if (query.hebergementId) {
+      if (!target || !(await hebergementAccess(user.id, scope, target))) return reply.code(404).send({ error: "not_found" });
+      dossierId = target.dossierId;
+      hebergementId = target.id;
+    } else {
+      dossierId = (await prisma.brmDossier.upsert({ where: scope.where, create: scope.create, update: {}, select: { id: true } })).id;
+      if (kindRaw === "hebergement") hebergementId = await firstHebergementId(dossierId);
+    }
+    const dossier = { id: dossierId };
     const count = await prisma.brmDossierFile.count({ where: { dossierId: dossier.id } });
     if (count >= MAX_FILES_PER_DOSSIER) return reply.code(409).send({ error: "too_many_files" });
 
-    // Pièce d'hébergement : rattachée au logement indiqué (qui doit être de ce dossier), sinon au premier.
-    let hebergementId: string | null = null;
-    if (kindRaw === "hebergement") {
-      if (query.hebergementId) {
-        const h = await prisma.brmHebergement.findUnique({ where: { id: query.hebergementId }, select: { dossierId: true } });
-        if (!h || h.dossierId !== dossier.id) return reply.code(404).send({ error: "not_found" });
-        hebergementId = query.hebergementId;
-      } else {
-        hebergementId = await firstHebergementId(dossier.id);
-      }
-    }
-
     const filePath = await saveUploadedFile("dossiers", buffer);
     const created = await prisma.brmDossierFile.create({
-      data: { dossierId: dossier.id, kind: kindRaw, hebergementId, fileName: safeFileName(file.filename), fileMimeType: mimeType, filePath },
+      data: { dossierId: dossier.id, kind: kindRaw, hebergementId, uploadedById: user.id, fileName: safeFileName(file.filename), fileMimeType: mimeType, filePath },
     });
     return reply.code(201).send({ file: serializeFile(created) });
   });
@@ -530,8 +586,9 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const scope = await resolveScope(user.id, brmEventId);
     if (!scope) return reply.code(404).send({ error: "not_found" });
 
-    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true, hebergement: { select: { equipeId: true } } } });
+    const access = f ? await fileAccess(user.id, scope, f) : null;
+    if (!f || !access) return reply.code(404).send({ error: "not_found" });
 
     const content = await readUploadedFile(f.filePath).catch(() => null);
     if (!content) return reply.code(404).send({ error: "not_found" });
@@ -553,8 +610,9 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const scope = await resolveScope(user.id, brmEventId);
     if (!scope) return reply.code(404).send({ error: "not_found" });
 
-    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true, hebergement: { select: { equipeId: true } } } });
+    const access = f ? await fileAccess(user.id, scope, f) : null;
+    if (!f || !access) return reply.code(404).send({ error: "not_found" });
     const imageExt: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
     const isPdf = f.fileMimeType === "application/pdf";
     if (!isPdf && !imageExt[f.fileMimeType]) return reply.code(400).send({ error: "unsupported_type" }); // HEIC non lu
@@ -593,8 +651,12 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const scope = await resolveScope(user.id, brmEventId);
     if (!scope) return reply.code(404).send({ error: "not_found" });
 
-    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true, hebergement: { select: { equipeId: true } } } });
+    const access = f ? await fileAccess(user.id, scope, f) : null;
+    if (!f || !access) return reply.code(404).send({ error: "not_found" });
+
+    // Pièce d'un logement commun : seul celui qui l'a déposée (ou le propriétaire du logement) la retire.
+    if (access === "team" && f.uploadedById !== user.id) return reply.code(403).send({ error: "forbidden" });
 
     await deleteUploadedFile(f.filePath);
     await prisma.brmDossierFile.delete({ where: { id: fileId } });

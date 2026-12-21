@@ -14,6 +14,7 @@ import { authRoutes } from "./routes/auth.js";
 import { profileRoutes } from "./routes/profile.js";
 import { brmRoutes } from "./routes/brm.js";
 import { brmDossierRoutes } from "./routes/brmDossier.js";
+import { brmEquipeRoutes } from "./routes/brmEquipe.js";
 import { brmCatalogRoutes } from "./routes/brmCatalog.js";
 import { webhooksRoutes } from "./routes/webhooks.js";
 import { parcoursRoutes } from "./routes/parcours.js";
@@ -80,6 +81,7 @@ export function buildServer() {
       api.register(profileRoutes);
       api.register(brmRoutes);
       api.register(brmDossierRoutes);
+      api.register(brmEquipeRoutes);
       api.register(brmCatalogRoutes);
       api.register(webhooksRoutes);
       api.register(parcoursRoutes);

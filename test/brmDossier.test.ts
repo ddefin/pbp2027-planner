@@ -383,4 +383,84 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     for (let i = 0; i < 5; i++) await add(owner);
     expect((await add(owner)).statusCode).toBe(409);
   });
+
+  it("équipe d'un brevet : invitation, organisation commune, logement commun et ses pièces, le reste privé", async () => {
+    const moi = await account(server, "moi");
+    const autre = await account(server, "autre");
+    const catId = "fedcba9876543210";
+    const key = `cat-${catId}`;
+    const get = (cookie: string, url: string) => server.inject({ method: "GET", url, headers: { cookie } });
+    const send = (cookie: string, method: "POST" | "PUT" | "DELETE", url: string, payload?: object) =>
+      server.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
+
+    await send(moi, "PUT", `/api/brm/catalog/${catId}/participation`, { status: "prevu" });
+    expect((await get(moi, `/api/brm/${key}/equipe`)).json().equipe).toBeNull();
+    expect((await get(autre, `/api/brm/${key}/dossier`)).statusCode).toBe(404); // pas encore invité
+
+    const candidats = (await get(moi, `/api/brm/${key}/equipe/candidats`)).json().candidats;
+    expect(candidats).toHaveLength(1);
+    const autreId = candidats[0].id as string;
+
+    const inv = await send(moi, "POST", `/api/brm/${key}/equipe/membres`, { userId: autreId });
+    expect(inv.statusCode).toBe(201);
+    expect(inv.json().equipe.membres).toHaveLength(2);
+    expect((await send(moi, "POST", `/api/brm/${key}/equipe/membres`, { userId: autreId })).statusCode).toBe(409);
+    expect((await get(autre, `/api/brm/${key}/dossier`)).statusCode).toBe(200); // l'invité accède à son propre dossier
+
+    // Organisation commune, modifiable par l'invité.
+    const org = await send(autre, "PUT", `/api/brm/${key}/equipe`, { rdvDate: "2027-03-06", rdvHeure: "18:30", departAdresse: "Gymnase, 75015 Paris" });
+    expect(org.statusCode).toBe(200);
+    expect((await get(moi, `/api/brm/${key}/equipe`)).json().equipe).toMatchObject({
+      organisation: { rdvDate: "2027-03-06", rdvHeure: "18:30", departAdresse: "Gymnase, 75015 Paris" },
+      modifiePar: "Test",
+    });
+    expect((await send(autre, "PUT", `/api/brm/${key}/equipe`, { rdvHeure: "25:00" })).statusCode).toBe(400);
+
+    // Un logement commun, un logement privé.
+    const shared = (await send(moi, "POST", `/api/brm/${key}/dossier/hebergements`, { libelle: "Veille du départ" })).json().hebergementId as string;
+    const prive = (await send(moi, "POST", `/api/brm/${key}/dossier/hebergements`, { libelle: "Arrivée" })).json().hebergementId as string;
+    const part = await send(moi, "PUT", `/api/brm/${key}/dossier/hebergements/${shared}/partage`, { partage: true });
+    expect(part.json().dossier.hebergements[0]).toMatchObject({ id: shared, partage: true });
+    expect((await send(autre, "PUT", `/api/brm/${key}/dossier/hebergements/${shared}/partage`, { partage: false })).statusCode).toBe(404);
+
+    const vue = (await get(autre, `/api/brm/${key}/equipe`)).json().equipe;
+    expect(vue.hebergements.map((h: { id: string }) => h.id)).toEqual([shared]);
+    expect(vue.hebergements[0].proprietaire).toBe("Test");
+
+    // L'invité complète le logement commun ; le propriétaire voit la mise à jour.
+    expect((await send(autre, "PUT", `/api/brm/${key}/equipe/hebergements/${shared}`, { nom: "Hôtel commun", arrivee: "2027-03-06" })).statusCode).toBe(200);
+    expect((await send(autre, "PUT", `/api/brm/${key}/equipe/hebergements/${shared}`, { depart: "2027-03-01" })).json().error).toBe("invalid_dates");
+    expect((await get(moi, `/api/brm/${key}/dossier`)).json().dossier.hebergements[0]).toMatchObject({ nom: "Hôtel commun", arrivee: "2027-03-06" });
+    expect((await send(autre, "PUT", `/api/brm/${key}/equipe/hebergements/${prive}`, { nom: "X" })).statusCode).toBe(404);
+
+    // Pièces du logement commun : visibles des deux ; chacun ne retire que les siennes.
+    const upload = async (cookie: string, hid: string) => {
+      const up = multipart("resa.pdf", "application/pdf", PDF);
+      return server.inject({ method: "POST", url: `/api/brm/${key}/dossier/files?kind=hebergement&hebergementId=${hid}`, headers: { cookie, "content-type": up.contentType }, payload: up.payload });
+    };
+    const fileMoi = (await upload(moi, shared)).json().file.id as string;
+    const fileAutre = await upload(autre, shared);
+    expect(fileAutre.statusCode).toBe(201);
+    expect((await upload(autre, prive)).statusCode).toBe(404);
+    expect((await get(autre, `/api/brm/${key}/dossier/files/${fileMoi}`)).statusCode).toBe(200);
+    expect((await get(moi, `/api/brm/${key}/dossier`)).json().dossier.files.map((f: { id: string }) => f.id)).toContain(fileAutre.json().file.id);
+    expect((await send(autre, "DELETE", `/api/brm/${key}/dossier/files/${fileMoi}`)).statusCode).toBe(403);
+    expect((await send(autre, "DELETE", `/api/brm/${key}/dossier/files/${fileAutre.json().file.id}`)).statusCode).toBe(204);
+
+    // Redevenu privé : plus rien de visible pour l'invité.
+    await send(moi, "PUT", `/api/brm/${key}/dossier/hebergements/${shared}/partage`, { partage: false });
+    expect((await get(autre, `/api/brm/${key}/equipe`)).json().equipe.hebergements).toHaveLength(0);
+    expect((await get(autre, `/api/brm/${key}/dossier/files/${fileMoi}`)).statusCode).toBe(404);
+
+    // Quitter : l'invité perd l'accès ; le dernier qui part supprime l'équipe.
+    expect((await send(autre, "DELETE", `/api/brm/${key}/equipe/membres/moi`)).statusCode).toBe(204);
+    expect((await get(autre, `/api/brm/${key}/equipe`)).statusCode).toBe(404);
+    expect((await get(moi, `/api/brm/${key}/equipe`)).json().equipe.membres).toHaveLength(1);
+    expect((await send(moi, "DELETE", `/api/brm/${key}/equipe/membres/moi`)).statusCode).toBe(204);
+    expect((await get(moi, `/api/brm/${key}/equipe`)).json().equipe).toBeNull();
+
+    // BRM perso : pas d'équipe.
+    const perso = await createBrm(moi);
+    expect((await get(moi, `/api/brm/${perso}/equipe`)).statusCode).toBe(400);
+  });
 });
