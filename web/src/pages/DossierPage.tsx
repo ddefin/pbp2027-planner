@@ -60,7 +60,7 @@ export function DossierPage() {
 
       <section className="panel">
         <h2>Mon dossier {event ? `— BRM ${event.distance} km, ${event.lieu}` : ""}</h2>
-        {event && <p className="hint">{event.date.slice(0, 10)}</p>}
+        {event && <p className="hint" style={{ marginTop: 6 }}>{event.date.slice(0, 10)}</p>}
         <p className="hint">
           Privé : visible de toi seul(e). N'y mets ni numéro de carte bancaire, ni pièce d'identité, ni mot de passe.
         </p>
@@ -213,7 +213,7 @@ function DossierForm({
         </fieldset>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
-          <button type="submit" disabled={busy}>
+          <button className="primary" type="submit" disabled={busy} style={{ width: "auto", padding: "10px 20px" }}>
             {busy ? "Enregistrement…" : "Enregistrer le dossier"}
           </button>
           {message && (
