@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LogOut, MapPin, UserPlus, Users } from "lucide-react";
 import { Avatar } from "../Avatar";
+import { Visibility } from "./Visibility";
 import { getCandidats, type Candidat, type EquipeMembre, type Organisation } from "../../api/brmEquipe";
 
 export type OrgForm = Record<keyof Organisation, string>;
@@ -77,6 +78,7 @@ export function EquipeCard({
           <Users size={18} aria-hidden="true" />
         </span>
         <h2 id="dz-equipe">Équipe et organisation</h2>
+        {membres !== null && <Visibility shared names={autres.map((m) => m.prenom)} />}
       </div>
 
       {membres === null ? (
@@ -86,8 +88,7 @@ export function EquipeCard({
         </p>
       ) : (
         <p className="dz-help">
-          Visible et modifiable par {autres.length ? autres.map((m) => m.prenom).join(", ") : "l'équipe"} — et par toi. Le reste de ton dossier
-          reste privé.
+          Cette section est visible et modifiable par toute l'équipe.
         </p>
       )}
 

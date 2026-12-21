@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, BedDouble, Check, Lock, Paperclip, Plus, Ticket } from "lucide-react";
+import { ArrowLeft, BedDouble, Check, Lock, Paperclip, Plus, Ticket, Users } from "lucide-react";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
 import { listCatalog, type CatalogEvent } from "../api/brmCatalog";
@@ -8,6 +8,7 @@ import { deleteDossierFile, setHebergementPartage, uploadDossierFile, type Dossi
 import { getEquipe, inviter, quitterEquipe, saveHebergementCommun, saveOrganisation, type Equipe, type EquipeMembre, type HebergementCommun } from "../api/brmEquipe";
 import { EquipeCard, toOrgForm, type OrgForm } from "../components/dossier/EquipeCard";
 import { LogementCard } from "../components/dossier/LogementCard";
+import { Visibility } from "../components/dossier/Visibility";
 import { Pieces } from "../components/dossier/Pieces";
 import {
   ETAPES,
@@ -19,6 +20,7 @@ import {
   isComplete,
   diffLogement,
   isHttpUrl,
+  joinNames,
   saveErrorMessage,
   sameLogement,
   toForm,
@@ -394,6 +396,9 @@ function DossierEditor({
   ];
   const progress = steps.filter((s) => s.done).length;
   const j = event ? daysUntil(event.date) : null;
+  const titre = (l: LogementForm, i: number) => l.libelle.trim() || `Logement ${i + 1}`;
+  const sharedTitles: string[] = [];
+  const privateTitles: string[] = [];
   const usedEtapes = new Set(allLogements.map((l) => l.libelle));
   // Ordre chronologique d'après les dates ENREGISTRÉES (rien ne saute pendant la saisie) ;
   // sans date : à la fin, dans l'ordre d'ajout.
@@ -401,6 +406,7 @@ function DossierEditor({
   const ordered = [...logements.map((l) => ({ l, commun: false })), ...communs.map((l) => ({ l, commun: true }))]
     .map((x, n) => ({ ...x, n, k: savedArrivee.get(x.l.id) || "~" }))
     .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.n - b.n));
+  ordered.forEach(({ l, commun }, i) => (commun || l.partage ? sharedTitles : privateTitles).push(titre(l, i)));
 
   return (
     <form onSubmit={handleSave} className="dz-form">
@@ -423,10 +429,26 @@ function DossierEditor({
               {event.detail && <span className="dz-muted">{event.detail}</span>}
             </p>
           )}
+          {team && teamNames ? (
+            <div className="dz-whosees" aria-label="Qui voit quoi">
+              <div className="is-shared">
+                <span className="dz-whosees-title">
+                  <Users size={13} aria-hidden="true" /> Partagé avec {joinNames(teamNames)}
+                </span>
+                <span>{["Organisation", ...sharedTitles].join(" · ")}</span>
+              </div>
+              <div className="is-private">
+                <span className="dz-whosees-title">
+                  <Lock size={13} aria-hidden="true" /> Privé, visible de toi seul
+                </span>
+                <span>{["Inscription", ...privateTitles, "Autres documents"].join(" · ")}</span>
+              </div>
+            </div>
+          ) : null}
           <p className="dz-private">
             <Lock size={13} aria-hidden="true" />
             {team
-              ? "Privé, sauf l'organisation et les logements communs partagés avec ton équipe. Ni carte bancaire, ni pièce d'identité, ni mot de passe."
+              ? "N'y mets ni carte bancaire, ni pièce d'identité, ni mot de passe."
               : "Privé — visible de toi seul. Ni carte bancaire, ni pièce d'identité, ni mot de passe."}
           </p>
         </div>
@@ -463,6 +485,7 @@ function DossierEditor({
             <Ticket size={18} aria-hidden="true" />
           </span>
           <h2 id="dz-insc">Inscription</h2>
+          {teamNames && <Visibility shared={false} names={teamNames} />}
         </div>
         <div className="dz-segment" role="radiogroup" aria-label="Statut de l'inscription">
           {STATUTS.map((s) => (
@@ -514,7 +537,10 @@ function DossierEditor({
           <h2 id="dz-heb">Hébergements</h2>
           {allLogements.length > 0 && <span className="dz-count">{allLogements.length}</span>}
         </div>
-        <p className="dz-help">{conseilHebergement(event?.distance)}</p>
+        <p className="dz-help">
+          {conseilHebergement(event?.distance)}
+          {teamNames && ` Chaque logement reste privé tant que tu ne le partages pas avec ${joinNames(teamNames)}.`}
+        </p>
 
         {allLogements.length === 0 && <div className="dz-empty">Aucun hébergement pour l'instant.</div>}
 
@@ -586,6 +612,7 @@ function DossierEditor({
             <Paperclip size={18} aria-hidden="true" />
           </span>
           <h2 id="dz-autres">Autres documents</h2>
+          {teamNames && <Visibility shared={false} names={teamNames} />}
         </div>
         <p className="dz-help">Billets de train, certificat médical, licence, assurance…</p>
         <Pieces brmEventId={brmEventId} files={otherFiles} label="Ajouter un document" onUpload={(f) => upload("autre", f)} onRemove={remove} />
