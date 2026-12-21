@@ -115,6 +115,9 @@ function BrmCard({
       <Link to={`/brm/${event.id}/parcours`} className="hint" style={{ display: "block", marginTop: 10, textDecoration: "underline" }}>
         Parcours →
       </Link>
+      <Link to={`/brm/${event.id}/dossier`} className="hint" style={{ display: "block", marginTop: 6, textDecoration: "underline" }}>
+        Mon dossier (inscription, hébergement) →
+      </Link>
     </div>
   );
 }

@@ -27,7 +27,8 @@ COPY src ./src
 RUN npm run build
 
 FROM node:22-alpine
-RUN apk add --no-cache openssl
+# OCR des confirmations scannées ou en capture d'écran (Mon dossier) : tesseract + poppler.
+RUN apk add --no-cache openssl tesseract-ocr tesseract-ocr-data-fra tesseract-ocr-data-eng tesseract-ocr-data-spa poppler-utils
 WORKDIR /app
 ENV NODE_ENV=production
 

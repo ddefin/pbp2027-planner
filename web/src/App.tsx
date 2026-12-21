@@ -18,6 +18,7 @@ const NewsPage = lazy(() => import("./pages/NewsPage").then((m) => ({ default: m
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const WebhooksPage = lazy(() => import("./pages/WebhooksPage").then((m) => ({ default: m.WebhooksPage })));
 const ParcoursPage = lazy(() => import("./pages/ParcoursPage").then((m) => ({ default: m.ParcoursPage })));
+const DossierPage = lazy(() => import("./pages/DossierPage").then((m) => ({ default: m.DossierPage })));
 const PbpRoutePage = lazy(() => import("./pages/PbpRoutePage").then((m) => ({ default: m.PbpRoutePage })));
 const RoadbooksPage = lazy(() => import("./pages/RoadbooksPage").then((m) => ({ default: m.RoadbooksPage })));
 const RoadbookPage = lazy(() => import("./pages/RoadbookPage").then((m) => ({ default: m.RoadbookPage })));
@@ -193,6 +194,14 @@ export default function App() {
           element={
             <ProtectedLayout>
               <ParcoursPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/brm/:brmEventId/dossier"
+          element={
+            <ProtectedLayout>
+              <DossierPage />
             </ProtectedLayout>
           }
         />

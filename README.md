@@ -47,6 +47,29 @@ Le service écoute sur `http://localhost:3001`.
 | PATCH | `/api/brm/:id` | Met à jour un BRM (statut, temps réalisé, …) |
 | DELETE | `/api/brm/:id` | Supprime un BRM |
 
+### Mon dossier (coffre privé d'un BRM)
+
+Inscription, hébergement et pièces jointes (confirmations PDF, captures) rattachés à un BRM personnel.
+Strictement privé : chaque route exige la session et que le BRM appartienne à la personne connectée
+(sinon `404`). Les pièces sont stockées sur disque (`data/uploads/dossiers`, même volume et même
+sauvegarde que le reste) et effacées avec le BRM ou le compte. Pas de numéro de carte, de pièce d'identité
+ni de mot de passe : l'interface le rappelle.
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/api/brm/dossiers/summary` | (authentifié) Pastilles : statut, hébergement renseigné, nombre de pièces — jamais le contenu |
+| GET | `/api/brm/:id/dossier` | Dossier du BRM (`null` s'il n'existe pas encore) |
+| PUT | `/api/brm/:id/dossier` | Crée ou met à jour (liens `http(s)` uniquement, dates `AAAA-MM-JJ`, chaîne vide = effacer) |
+| POST | `/api/brm/:id/dossier/files?kind=inscription\|hebergement\|autre` | Ajoute une pièce (PDF, JPEG, PNG, WebP, HEIC ; 10 Mo ; 20 pièces max ; contenu vérifié, pas seulement le type annoncé) |
+| GET | `/api/brm/:id/dossier/files/:fileId` | Lit une pièce (`no-store`, `nosniff`) |
+| DELETE | `/api/brm/:id/dossier/files/:fileId` | Supprime une pièce (base et disque) |
+| GET | `/api/brm/:id/dossier/hebergement/recherche?q=…` | Propose des adresses pour un nom d'hébergement (OpenStreetMap/Nominatim, cherché d'abord près du lieu du BRM). Réservé au propriétaire ; 20 recherches / 10 min ; `502 geocode_unavailable` si le service est injoignable |
+| POST | `/api/brm/:id/dossier/files/:fileId/analyse` | Lit une confirmation (**PDF**, PNG, JPEG, WebP) déjà déposée, avec OCR si elle n'a pas de texte et renvoie des valeurs proposées (nom, adresse, arrivée, départ, référence, annulation). N'enregistre rien ; propriétaire seulement ; 20 lectures / 10 min ; `400 unsupported_type` (HEIC), `422 pdf_unreadable`, `501 ocr_unavailable` |
+
+**Recherche d'adresse (`src/lib/geocode.ts`).** Le bouton « Trouver l'adresse » n'envoie à Nominatim que le texte saisi et la ville du BRM (aucune donnée personnelle, pas de lien de réservation). Politique d'usage respectée : une requête par seconde au plus (file d'attente côté serveur), User-Agent identifiant, déclenchement au clic et non à la frappe, cache 24 h. L'utilisateur choisit un résultat et peut corriger l'adresse ; s'il la modifie à la main, les coordonnées enregistrées (`hebergementLat`/`hebergementLon`, qui alimentent le lien « Itinéraire ») sont effacées. `NOMINATIM_URL` permet de pointer vers une instance auto-hébergée.
+
+**Pré-remplissage depuis un PDF (`src/lib/bookingExtract.ts`).** Le texte du PDF est extrait sur le serveur avec `unpdf` : le document n'est envoyé à aucun service externe. Des règles par libellé (français, anglais, espagnol : « Arrivée / Check-in / Llegada », « Numéro de confirmation », « Adresse »…) proposent des valeurs ; un champ non reconnu reste vide. L'interface affiche ce qui a été trouvé avec des cases à cocher (cochées seulement pour les champs encore vides) et rien n'est écrit tant que l'utilisateur n'a pas cliqué sur « Reprendre » puis « Enregistrer ». **OCR :** un PDF sans texte (scan) ou une capture d'écran PNG/JPEG/WebP passe par `tesseract` (fra+eng+spa, variable `OCR_LANGS`) et `pdftoppm`, installés dans l'image Docker (`apk add tesseract-ocr … poppler-utils`) ; 3 pages au plus, une lecture à la fois, 90 s maximum. Hors Docker, installer ces deux outils, sinon la route répond `501 ocr_unavailable`. HEIC n'est pas lu. Limites : l'OCR peut se tromper sur un chiffre (l'interface invite à relire) et les mises en page très particulières peuvent échapper aux règles.
+
 ### Calendrier officiel ACP (partagé entre utilisateurs)
 
 | Méthode | Route | Description |
