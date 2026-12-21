@@ -26,15 +26,16 @@ export async function ensureSystemUser(): Promise<string> {
 
 // Fichiers PERSONNELS à effacer du disque (la base les supprime en cascade, pas le disque).
 export async function personalFiles(userId: string): Promise<string[]> {
-  const [roadbooks, licences, parcours] = await Promise.all([
+  const [roadbooks, licences, parcours, dossiers] = await Promise.all([
     prisma.roadbook.findMany({ where: { userId }, select: { filePath: true } }),
     prisma.licenseDocument.findMany({ where: { userId }, select: { filePath: true } }),
     prisma.parcours.findMany({ where: { brmEvent: { userId } }, select: { filePath: true } }),
+    prisma.brmDossierFile.findMany({ where: { dossier: { brmEvent: { userId } } }, select: { filePath: true } }),
   ]);
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { avatar: true } });
   const avatar = parseAvatar(u?.avatar);
   const photo = avatar?.kind === "photo" ? [avatar.path] : [];
-  return [...roadbooks, ...licences, ...parcours].map((r) => r.filePath).filter((p): p is string => Boolean(p)).concat(photo);
+  return [...roadbooks, ...licences, ...parcours, ...dossiers].map((r) => r.filePath).filter((p): p is string => Boolean(p)).concat(photo);
 }
 
 // Anonymisation : les contributions utiles au groupe (messages, conversations, traces des

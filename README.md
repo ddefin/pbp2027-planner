@@ -47,6 +47,23 @@ Le service écoute sur `http://localhost:3001`.
 | PATCH | `/api/brm/:id` | Met à jour un BRM (statut, temps réalisé, …) |
 | DELETE | `/api/brm/:id` | Supprime un BRM |
 
+### Mon dossier (coffre privé d'un BRM)
+
+Inscription, hébergement et pièces jointes (confirmations PDF, captures) rattachés à un BRM personnel.
+Strictement privé : chaque route exige la session et que le BRM appartienne à la personne connectée
+(sinon `404`). Les pièces sont stockées sur disque (`data/uploads/dossiers`, même volume et même
+sauvegarde que le reste) et effacées avec le BRM ou le compte. Pas de numéro de carte, de pièce d'identité
+ni de mot de passe : l'interface le rappelle.
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/api/brm/dossiers/summary` | (authentifié) Pastilles : statut, hébergement renseigné, nombre de pièces — jamais le contenu |
+| GET | `/api/brm/:id/dossier` | Dossier du BRM (`null` s'il n'existe pas encore) |
+| PUT | `/api/brm/:id/dossier` | Crée ou met à jour (liens `http(s)` uniquement, dates `AAAA-MM-JJ`, chaîne vide = effacer) |
+| POST | `/api/brm/:id/dossier/files?kind=inscription\|hebergement\|autre` | Ajoute une pièce (PDF, JPEG, PNG, WebP, HEIC ; 10 Mo ; 20 pièces max ; contenu vérifié, pas seulement le type annoncé) |
+| GET | `/api/brm/:id/dossier/files/:fileId` | Lit une pièce (`no-store`, `nosniff`) |
+| DELETE | `/api/brm/:id/dossier/files/:fileId` | Supprime une pièce (base et disque) |
+
 ### Calendrier officiel ACP (partagé entre utilisateurs)
 
 | Méthode | Route | Description |

@@ -94,6 +94,7 @@ model BrmEvent {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   parcours            Parcours?
+  dossier             BrmDossier?
 
   @@index([userId])
 }
@@ -653,4 +654,43 @@ model BrmReminder {
   sentAt         DateTime @default(now())
 
   @@unique([userId, catalogEventId, kind])
+}
+
+// « Mon dossier » d'un BRM : coffre PRIVÉ de la personne (inscription, hébergement,
+// pièces jointes). Jamais exposé au groupe : seules les routes /brm/:id/dossier le
+// lisent, et uniquement pour le propriétaire du BrmEvent. Pas de numéro de carte, de
+// pièce d'identité ni de mot de passe : l'interface le rappelle à l'utilisateur.
+model BrmDossier {
+  id                 String           @id @default(cuid())
+  brmEventId         String           @unique
+  brmEvent           BrmEvent         @relation(fields: [brmEventId], references: [id], onDelete: Cascade)
+  inscriptionStatut  String           @default("a-faire")
+  inscriptionLien    String?
+  inscriptionNumero  String?
+  inscriptionNotes   String?
+  hebergementNom     String?
+  hebergementAdresse String?
+  hebergementArrivee DateTime?
+  hebergementDepart  DateTime?
+  hebergementLien    String?
+  hebergementRef     String?
+  hebergementAnnulation String?
+  hebergementNotes   String?
+  files              BrmDossierFile[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+}
+
+// Pièce jointe d'un dossier : stockée sur disque (voir lib/fileStorage.ts), jamais en base.
+model BrmDossierFile {
+  id           String     @id @default(cuid())
+  dossierId    String
+  dossier      BrmDossier @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  kind         String
+  fileName     String
+  fileMimeType String
+  filePath     String
+  createdAt    DateTime   @default(now())
+
+  @@index([dossierId, createdAt])
 }

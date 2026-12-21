@@ -1,0 +1,302 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { prisma } from "../db.js";
+import { getSessionUser } from "../lib/session.js";
+import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
+
+// « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
+// Toutes les routes exigent la session ET que le BRM appartienne à la personne connectée :
+// un identifiant d'un autre compte répond 404, comme s'il n'existait pas.
+
+export const DOSSIER_STATUTS = ["a-faire", "en-cours", "inscrit", "confirme"] as const;
+export const FILE_KINDS = ["inscription", "hebergement", "autre"] as const;
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 Mo : un PDF de réservation ou une photo de téléphone
+const MAX_FILES_PER_DOSSIER = 20;
+
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+
+// Le type annoncé par le navigateur ne suffit pas : on vérifie aussi les premiers octets,
+// pour qu'un fichier quelconque renommé en .pdf ne soit jamais servi comme tel.
+export function matchesSignature(mime: string, b: Buffer): boolean {
+  const startsWith = (sig: number[], offset = 0) => sig.every((v, i) => b[offset + i] === v);
+  switch (mime) {
+    case "application/pdf":
+      return startsWith([0x25, 0x50, 0x44, 0x46]); // %PDF
+    case "image/jpeg":
+      return startsWith([0xff, 0xd8, 0xff]);
+    case "image/png":
+      return startsWith([0x89, 0x50, 0x4e, 0x47]);
+    case "image/webp":
+      return startsWith([0x52, 0x49, 0x46, 0x46]) && startsWith([0x57, 0x45, 0x42, 0x50], 8); // RIFF....WEBP
+    case "image/heic":
+    case "image/heif":
+      return startsWith([0x66, 0x74, 0x79, 0x70], 4); // ....ftyp
+    default:
+      return false;
+  }
+}
+
+// Champ texte facultatif : une chaîne vide efface la valeur (null en base).
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional();
+
+// Lien : http(s) uniquement. Un « javascript: » collé dans le champ ne doit jamais devenir
+// un lien cliquable dans l'interface.
+const optUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((v) => (v === "" ? null : v))
+  .refine((v) => v === null || /^https?:\/\/[^\s]+$/i.test(v), { message: "invalid_url" })
+  .nullable()
+  .optional();
+
+const optDate = z
+  .string()
+  .trim()
+  .transform((v) => (v === "" ? null : v))
+  .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))), {
+    message: "invalid_date",
+  })
+  .nullable()
+  .optional();
+
+const dossierSchema = z.object({
+  inscriptionStatut: z.enum(DOSSIER_STATUTS).optional(),
+  inscriptionLien: optUrl,
+  inscriptionNumero: optText(60),
+  inscriptionNotes: optText(2000),
+  hebergementNom: optText(120),
+  hebergementAdresse: optText(300),
+  hebergementArrivee: optDate,
+  hebergementDepart: optDate,
+  hebergementLien: optUrl,
+  hebergementRef: optText(60),
+  hebergementAnnulation: optText(500),
+  hebergementNotes: optText(2000),
+});
+
+type DossierRow = NonNullable<Awaited<ReturnType<typeof loadDossier>>>;
+
+async function loadDossier(brmEventId: string) {
+  return prisma.brmDossier.findUnique({
+    where: { brmEventId },
+    include: { files: { orderBy: { createdAt: "desc" } } },
+  });
+}
+
+function day(d: Date | null): string | null {
+  return d ? d.toISOString().slice(0, 10) : null;
+}
+
+function serialize(d: DossierRow) {
+  return {
+    id: d.id,
+    brmEventId: d.brmEventId,
+    inscriptionStatut: d.inscriptionStatut,
+    inscriptionLien: d.inscriptionLien,
+    inscriptionNumero: d.inscriptionNumero,
+    inscriptionNotes: d.inscriptionNotes,
+    hebergementNom: d.hebergementNom,
+    hebergementAdresse: d.hebergementAdresse,
+    hebergementArrivee: day(d.hebergementArrivee),
+    hebergementDepart: day(d.hebergementDepart),
+    hebergementLien: d.hebergementLien,
+    hebergementRef: d.hebergementRef,
+    hebergementAnnulation: d.hebergementAnnulation,
+    hebergementNotes: d.hebergementNotes,
+    files: d.files.map((f) => ({
+      id: f.id,
+      kind: f.kind,
+      fileName: f.fileName,
+      fileMimeType: f.fileMimeType,
+      createdAt: f.createdAt.toISOString(),
+    })),
+    updatedAt: d.updatedAt.toISOString(),
+  };
+}
+
+async function ownedBrmEvent(userId: string, brmEventId: string) {
+  const e = await prisma.brmEvent.findUnique({ where: { id: brmEventId }, select: { id: true, userId: true } });
+  return e && e.userId === userId ? e : null;
+}
+
+// Nom de fichier sûr pour l'en-tête HTTP : sans guillemet, retour à la ligne ni séparateur de chemin.
+function safeFileName(name: string): string {
+  const cleaned = name.replace(/[\r\n"\\/]/g, "_").replace(/[^\x20-\x7e\u00a0-\uffff]/g, "_").trim();
+  return cleaned.slice(0, 120) || "document";
+}
+
+export async function brmDossierRoutes(app: FastifyInstance) {
+  // Résumé de tous les BRM de la personne (pastilles de la liste) : jamais le contenu.
+  app.get("/brm/dossiers/summary", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const dossiers = await prisma.brmDossier.findMany({
+      where: { brmEvent: { userId: user.id } },
+      select: {
+        brmEventId: true,
+        inscriptionStatut: true,
+        hebergementNom: true,
+        hebergementArrivee: true,
+        _count: { select: { files: true } },
+      },
+    });
+    return reply.send({
+      dossiers: dossiers.map((d) => ({
+        brmEventId: d.brmEventId,
+        inscriptionStatut: d.inscriptionStatut,
+        hasHebergement: Boolean(d.hebergementNom || d.hebergementArrivee),
+        fileCount: d._count.files,
+      })),
+    });
+  });
+
+  app.get("/brm/:brmEventId/dossier", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId } = request.params as { brmEventId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    reply.header("cache-control", "private, no-store");
+    const dossier = await loadDossier(brmEventId);
+    return reply.send({ dossier: dossier ? serialize(dossier) : null });
+  });
+
+  app.put("/brm/:brmEventId/dossier", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId } = request.params as { brmEventId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    const parsed = dossierSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_input", details: parsed.error.flatten() });
+
+    const p = parsed.data;
+    const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00.000Z`));
+    const data = {
+      ...(p.inscriptionStatut !== undefined ? { inscriptionStatut: p.inscriptionStatut } : {}),
+      ...(p.inscriptionLien !== undefined ? { inscriptionLien: p.inscriptionLien } : {}),
+      ...(p.inscriptionNumero !== undefined ? { inscriptionNumero: p.inscriptionNumero } : {}),
+      ...(p.inscriptionNotes !== undefined ? { inscriptionNotes: p.inscriptionNotes } : {}),
+      ...(p.hebergementNom !== undefined ? { hebergementNom: p.hebergementNom } : {}),
+      ...(p.hebergementAdresse !== undefined ? { hebergementAdresse: p.hebergementAdresse } : {}),
+      ...(p.hebergementArrivee !== undefined ? { hebergementArrivee: toDate(p.hebergementArrivee) } : {}),
+      ...(p.hebergementDepart !== undefined ? { hebergementDepart: toDate(p.hebergementDepart) } : {}),
+      ...(p.hebergementLien !== undefined ? { hebergementLien: p.hebergementLien } : {}),
+      ...(p.hebergementRef !== undefined ? { hebergementRef: p.hebergementRef } : {}),
+      ...(p.hebergementAnnulation !== undefined ? { hebergementAnnulation: p.hebergementAnnulation } : {}),
+      ...(p.hebergementNotes !== undefined ? { hebergementNotes: p.hebergementNotes } : {}),
+    };
+
+    const arrivee = data.hebergementArrivee;
+    const depart = data.hebergementDepart;
+    if (arrivee && depart && depart < arrivee) return reply.code(400).send({ error: "invalid_dates" });
+
+    await prisma.brmDossier.upsert({
+      where: { brmEventId },
+      create: { brmEventId, ...data },
+      update: data,
+    });
+    const dossier = await loadDossier(brmEventId);
+    reply.header("cache-control", "private, no-store");
+    return reply.send({ dossier: dossier ? serialize(dossier) : null });
+  });
+
+  // Ajout d'une pièce. Le type de pièce passe dans l'adresse (?kind=hebergement) : avec
+  // @fastify/multipart, un champ placé après le fichier n'est pas encore lu quand on traite le fichier.
+  app.post("/brm/:brmEventId/dossier/files", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId } = request.params as { brmEventId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    const kindRaw = (request.query as { kind?: string }).kind ?? "autre";
+    if (!(FILE_KINDS as readonly string[]).includes(kindRaw)) return reply.code(400).send({ error: "invalid_kind" });
+
+    const file = await request.file({ limits: { fileSize: MAX_FILE_BYTES } });
+    if (!file) return reply.code(400).send({ error: "no_file" });
+    const mimeType = file.mimetype || "application/octet-stream";
+    if (!ALLOWED_MIME_TYPES.has(mimeType)) return reply.code(400).send({ error: "invalid_file_type" });
+
+    const buffer = await file.toBuffer();
+    if (file.file.truncated || buffer.length > MAX_FILE_BYTES) return reply.code(413).send({ error: "file_too_large" });
+    if (!matchesSignature(mimeType, buffer)) return reply.code(400).send({ error: "invalid_file_type" });
+
+    const dossier = await prisma.brmDossier.upsert({
+      where: { brmEventId },
+      create: { brmEventId },
+      update: {},
+      select: { id: true },
+    });
+    const count = await prisma.brmDossierFile.count({ where: { dossierId: dossier.id } });
+    if (count >= MAX_FILES_PER_DOSSIER) return reply.code(409).send({ error: "too_many_files" });
+
+    const filePath = await saveUploadedFile("dossiers", buffer);
+    const created = await prisma.brmDossierFile.create({
+      data: { dossierId: dossier.id, kind: kindRaw, fileName: safeFileName(file.filename), fileMimeType: mimeType, filePath },
+    });
+    return reply.code(201).send({
+      file: {
+        id: created.id,
+        kind: created.kind,
+        fileName: created.fileName,
+        fileMimeType: created.fileMimeType,
+        createdAt: created.createdAt.toISOString(),
+      },
+    });
+  });
+
+  app.get("/brm/:brmEventId/dossier/files/:fileId", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
+    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+
+    const content = await readUploadedFile(f.filePath).catch(() => null);
+    if (!content) return reply.code(404).send({ error: "not_found" });
+    reply.header("content-type", f.fileMimeType);
+    reply.header("content-disposition", `inline; filename="${safeFileName(f.fileName)}"`);
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    reply.header("cache-control", "private, no-store");
+    return reply.send(content);
+  });
+
+  app.delete("/brm/:brmEventId/dossier/files/:fileId", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
+    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+
+    await deleteUploadedFile(f.filePath);
+    await prisma.brmDossierFile.delete({ where: { id: fileId } });
+    return reply.code(204).send();
+  });
+}

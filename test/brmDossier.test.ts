@@ -1,0 +1,212 @@
+import { execSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "..");
+const dbPath = path.resolve(repoRoot, "prisma/test-brm-dossier.db");
+const uploadsDir = mkdtempSync(path.join(os.tmpdir(), "brm-dossier-"));
+
+let buildServer: typeof import("../src/server.js").buildServer;
+let prisma: typeof import("../src/db.js").prisma;
+
+function cleanupDbFiles() {
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+    const f = dbPath + suffix;
+    if (existsSync(f)) rmSync(f);
+  }
+}
+
+function extractCookie(setCookieHeader: string | string[] | undefined): string {
+  const raw = Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader;
+  if (!raw) throw new Error("no set-cookie header in response");
+  return raw.split(";")[0];
+}
+
+function multipart(filename: string, contentType: string, content: Buffer) {
+  const boundary = "----testBoundary" + Date.now();
+  const pre = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+  );
+  const post = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return { payload: Buffer.concat([pre, content, post]), contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+const PASSWORD = "mot-de-passe-de-test-123";
+const PDF = Buffer.from("%PDF-1.4\n% contenu de test");
+
+async function registerAndLogin(server: ReturnType<typeof buildServer>, email: string) {
+  await server.inject({ method: "POST", url: "/api/auth/register", payload: { email, password: PASSWORD, prenom: "Test" } });
+  const loginRes = await server.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: PASSWORD } });
+  return extractCookie(loginRes.headers["set-cookie"]);
+}
+
+describe("API Mon dossier (coffre d'un BRM)", () => {
+  let server: ReturnType<typeof buildServer>;
+
+  beforeAll(async () => {
+    cleanupDbFiles();
+    process.env.DATABASE_URL = `file:${dbPath}`;
+    process.env.MFA_ENCRYPTION_KEY = "77".repeat(32);
+    process.env.COOKIE_SECURE = "false";
+    process.env.UPLOADS_DIR = uploadsDir;
+    execSync("npx prisma migrate deploy", { cwd: repoRoot, stdio: "pipe" });
+
+    ({ buildServer } = await import("../src/server.js"));
+    ({ prisma } = await import("../src/db.js"));
+    server = buildServer();
+  });
+
+  afterAll(async () => {
+    await prisma?.$disconnect();
+    cleanupDbFiles();
+    rmSync(uploadsDir, { recursive: true, force: true });
+  });
+
+  async function createBrm(cookie: string) {
+    const res = await server.inject({
+      method: "POST",
+      url: "/api/brm",
+      headers: { cookie },
+      payload: { distance: 300, date: "2027-04-10T06:00:00.000Z", lieu: "Rambouillet" },
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json().event.id as string;
+  }
+
+  it("refuse l'accès sans session", async () => {
+    const res = await server.inject({ method: "GET", url: "/api/brm/inconnu/dossier" });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("renvoie un dossier vide puis enregistre inscription et hébergement", async () => {
+    const cookie = await registerAndLogin(server, `dossier-a-${Date.now()}@example.com`);
+    const id = await createBrm(cookie);
+
+    const empty = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie } });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().dossier).toBeNull();
+
+    const put = await server.inject({
+      method: "PUT",
+      url: `/api/brm/${id}/dossier`,
+      headers: { cookie },
+      payload: {
+        inscriptionStatut: "inscrit",
+        inscriptionLien: "https://example.org/inscription",
+        hebergementNom: "Hôtel du Port",
+        hebergementArrivee: "2027-04-09",
+        hebergementDepart: "2027-04-11",
+        hebergementNotes: "",
+      },
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().dossier).toMatchObject({
+      inscriptionStatut: "inscrit",
+      hebergementNom: "Hôtel du Port",
+      hebergementArrivee: "2027-04-09",
+      hebergementNotes: null,
+    });
+
+    const summary = await server.inject({ method: "GET", url: "/api/brm/dossiers/summary", headers: { cookie } });
+    expect(summary.json().dossiers).toEqual([{ brmEventId: id, inscriptionStatut: "inscrit", hasHebergement: true, fileCount: 0 }]);
+  });
+
+  it("refuse un lien non http(s), une date fausse, un départ avant l'arrivée et un statut inconnu", async () => {
+    const cookie = await registerAndLogin(server, `dossier-b-${Date.now()}@example.com`);
+    const id = await createBrm(cookie);
+    for (const payload of [
+      { inscriptionLien: "javascript:alert(1)" },
+      { hebergementArrivee: "2027-13-40" },
+      { hebergementArrivee: "2027-04-11", hebergementDepart: "2027-04-09" },
+      { inscriptionStatut: "nimporte" },
+    ]) {
+      const res = await server.inject({ method: "PUT", url: `/api/brm/${id}/dossier`, headers: { cookie }, payload });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it("le dossier d'un autre compte est introuvable (lecture, écriture, pièces)", async () => {
+    const owner = await registerAndLogin(server, `dossier-c-${Date.now()}@example.com`);
+    const other = await registerAndLogin(server, `dossier-d-${Date.now()}@example.com`);
+    const id = await createBrm(owner);
+
+    const up = multipart("resa.pdf", "application/pdf", PDF);
+    const created = await server.inject({
+      method: "POST",
+      url: `/api/brm/${id}/dossier/files?kind=hebergement`,
+      headers: { cookie: owner, "content-type": up.contentType },
+      payload: up.payload,
+    });
+    expect(created.statusCode).toBe(201);
+    const fileId = created.json().file.id as string;
+
+    expect((await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie: other } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "PUT", url: `/api/brm/${id}/dossier`, headers: { cookie: other }, payload: { hebergementNom: "x" } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "GET", url: `/api/brm/${id}/dossier/files/${fileId}`, headers: { cookie: other } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "DELETE", url: `/api/brm/${id}/dossier/files/${fileId}`, headers: { cookie: other } })).statusCode).toBe(404);
+  });
+
+  it("pièces : ajout, lecture protégée, refus des mauvais fichiers, suppression", async () => {
+    const cookie = await registerAndLogin(server, `dossier-e-${Date.now()}@example.com`);
+    const id = await createBrm(cookie);
+
+    const ok = multipart("../../confirmation.pdf", "application/pdf", PDF);
+    const created = await server.inject({
+      method: "POST",
+      url: `/api/brm/${id}/dossier/files?kind=inscription`,
+      headers: { cookie, "content-type": ok.contentType },
+      payload: ok.payload,
+    });
+    expect(created.statusCode).toBe(201);
+    const file = created.json().file;
+    expect(file.fileName).not.toMatch(/[/\\"]/);
+
+    const read = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier/files/${file.id}`, headers: { cookie } });
+    expect(read.statusCode).toBe(200);
+    expect(read.rawPayload.equals(PDF)).toBe(true);
+    expect(read.headers["x-content-type-options"]).toBe("nosniff");
+    expect(read.headers["cache-control"]).toContain("no-store");
+
+    const wrongType = multipart("a.exe", "application/x-msdownload", PDF);
+    expect(
+      (await server.inject({ method: "POST", url: `/api/brm/${id}/dossier/files?kind=autre`, headers: { cookie, "content-type": wrongType.contentType }, payload: wrongType.payload })).statusCode,
+    ).toBe(400);
+    const fake = multipart("faux.pdf", "application/pdf", Buffer.from("<html>pas un pdf</html>"));
+    expect(
+      (await server.inject({ method: "POST", url: `/api/brm/${id}/dossier/files?kind=autre`, headers: { cookie, "content-type": fake.contentType }, payload: fake.payload })).statusCode,
+    ).toBe(400);
+    const badKind = multipart("a.pdf", "application/pdf", PDF);
+    expect(
+      (await server.inject({ method: "POST", url: `/api/brm/${id}/dossier/files?kind=zzz`, headers: { cookie, "content-type": badKind.contentType }, payload: badKind.payload })).statusCode,
+    ).toBe(400);
+
+    const stored = await prisma.brmDossierFile.findUnique({ where: { id: file.id } });
+    const onDisk = path.join(uploadsDir, stored!.filePath);
+    expect(existsSync(onDisk)).toBe(true);
+    expect((await server.inject({ method: "DELETE", url: `/api/brm/${id}/dossier/files/${file.id}`, headers: { cookie } })).statusCode).toBe(204);
+    expect(existsSync(onDisk)).toBe(false);
+  });
+
+  it("supprimer le BRM efface ses pièces du disque", async () => {
+    const cookie = await registerAndLogin(server, `dossier-f-${Date.now()}@example.com`);
+    const id = await createBrm(cookie);
+    const up = multipart("resa.pdf", "application/pdf", PDF);
+    const created = await server.inject({
+      method: "POST",
+      url: `/api/brm/${id}/dossier/files?kind=autre`,
+      headers: { cookie, "content-type": up.contentType },
+      payload: up.payload,
+    });
+    const stored = await prisma.brmDossierFile.findUnique({ where: { id: created.json().file.id } });
+    const onDisk = path.join(uploadsDir, stored!.filePath);
+    expect(existsSync(onDisk)).toBe(true);
+
+    expect((await server.inject({ method: "DELETE", url: `/api/brm/${id}`, headers: { cookie } })).statusCode).toBe(204);
+    expect(existsSync(onDisk)).toBe(false);
+    expect(await prisma.brmDossier.findUnique({ where: { brmEventId: id } })).toBeNull();
+  });
+});

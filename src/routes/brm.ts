@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getSessionUser } from "../lib/session.js";
+import { deleteUploadedFile } from "../lib/fileStorage.js";
 import { OFFICIAL_LIMIT_MINUTES, VALID_DISTANCES, VALID_STATUSES } from "../lib/brm.js";
 
 const distanceSchema = z.union([z.literal(200), z.literal(300), z.literal(400), z.literal(600), z.literal(1000)]);
@@ -114,7 +115,14 @@ export async function brmRoutes(app: FastifyInstance) {
     const existing = await prisma.brmEvent.findUnique({ where: { id } });
     if (!existing || existing.userId !== user.id) return reply.code(404).send({ error: "not_found" });
 
+    // La base supprime le dossier et ses pièces en cascade, pas le disque : on efface
+    // d'abord les fichiers de ses pièces jointes (le coffre ne garde rien d'un BRM supprimé).
+    const dossierFiles = await prisma.brmDossierFile.findMany({
+      where: { dossier: { brmEventId: id } },
+      select: { filePath: true },
+    });
     await prisma.brmEvent.delete({ where: { id } });
+    for (const f of dossierFiles) await deleteUploadedFile(f.filePath);
     return reply.code(204).send();
   });
 }
