@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { ChevronDown, ExternalLink, Mountain } from "lucide-react";
 import type { CatalogEvent } from "../../api/brmCatalog";
 import { ACP_CALENDAR_URL, daysUntil } from "../../lib/brmMeta";
@@ -68,6 +69,7 @@ export function BrmRow({
             <a href={event.siteWeb || ACP_CALENDAR_URL} target="_blank" rel="noreferrer">
               Inscription <ExternalLink size={13} aria-hidden="true" />
             </a>
+            {event.myStatus && <Link to={`/brm/cat-${event.id}/dossier`}>Mon dossier</Link>}
           </div>
           <MeteoToggle catalogEventId={event.id} />
           <TrackToggle catalogEventId={event.id} />

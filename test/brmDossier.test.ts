@@ -267,4 +267,46 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     const d = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie: owner } });
     expect(d.json().dossier.hebergementNom).toBeNull(); // rien n'a été enregistré
   });
+
+  it("dossier d'un BRM du calendrier : réservé à qui l'a choisi, privé, et ses pièces restent liées à lui", async () => {
+    const owner = await registerAndLogin(server, `dossier-cat-${Date.now()}@example.com`);
+    const other = await registerAndLogin(server, `dossier-cat2-${Date.now()}@example.com`);
+    const catId = "0123456789abcdef";
+    const key = `cat-${catId}`;
+    const url = `/api/brm/${key}/dossier`;
+
+    // Sans avoir choisi ce BRM : introuvable.
+    expect((await server.inject({ method: "GET", url, headers: { cookie: owner } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "GET", url: "/api/brm/cat-zzzz/dossier", headers: { cookie: owner } })).statusCode).toBe(404);
+
+    const part = await server.inject({ method: "PUT", url: `/api/brm/catalog/${catId}/participation`, headers: { cookie: owner }, payload: { status: "inscrit" } });
+    expect(part.statusCode).toBe(200);
+
+    const empty = await server.inject({ method: "GET", url, headers: { cookie: owner } });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().dossier).toBeNull();
+
+    const saved = await server.inject({ method: "PUT", url, headers: { cookie: owner }, payload: { hebergementNom: "Hôtel du Parc", inscriptionStatut: "inscrit" } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().dossier).toMatchObject({ brmEventId: key, hebergementNom: "Hôtel du Parc" });
+
+    const up = multipart("resa.pdf", "application/pdf", PDF);
+    const created = await server.inject({ method: "POST", url: `${url}/files?kind=hebergement`, headers: { cookie: owner, "content-type": up.contentType }, payload: up.payload });
+    expect(created.statusCode).toBe(201);
+    const fileId = created.json().file.id as string;
+    expect((await server.inject({ method: "GET", url: `${url}/files/${fileId}`, headers: { cookie: owner } })).statusCode).toBe(200);
+
+    // Un autre compte, même BRM, même s'il l'a aussi choisi : son dossier est le sien, pas celui d'autrui.
+    await server.inject({ method: "PUT", url: `/api/brm/catalog/${catId}/participation`, headers: { cookie: other }, payload: { status: "prevu" } });
+    const theirs = await server.inject({ method: "GET", url, headers: { cookie: other } });
+    expect(theirs.json().dossier).toBeNull();
+    expect((await server.inject({ method: "GET", url: `${url}/files/${fileId}`, headers: { cookie: other } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "DELETE", url: `${url}/files/${fileId}`, headers: { cookie: other } })).statusCode).toBe(404);
+
+    // Il apparaît dans le résumé, et reste accessible si on retire son choix.
+    const sum = await server.inject({ method: "GET", url: "/api/brm/dossiers/summary", headers: { cookie: owner } });
+    expect(sum.json().dossiers.map((d: { brmEventId: string }) => d.brmEventId)).toContain(key);
+    await server.inject({ method: "DELETE", url: `/api/brm/catalog/${catId}/participation`, headers: { cookie: owner } });
+    expect((await server.inject({ method: "GET", url, headers: { cookie: owner } })).statusCode).toBe(200);
+  });
 });
