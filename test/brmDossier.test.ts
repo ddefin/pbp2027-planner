@@ -38,6 +38,15 @@ function multipart(filename: string, contentType: string, content: Buffer) {
 const PASSWORD = "mot-de-passe-de-test-123";
 const PDF = Buffer.from("%PDF-1.4\n% contenu de test");
 
+// La connexion est limitée à 10 essais / 15 min par IP : les tests partagent donc deux
+// comptes (« moi » et « un autre ») au lieu d'en créer un par test. Chaque test travaille
+// sur son propre BRM, ce qui suffit à les isoler.
+const accounts = new Map<string, Promise<string>>();
+function account(server: ReturnType<typeof buildServer>, role: "moi" | "autre") {
+  if (!accounts.has(role)) accounts.set(role, registerAndLogin(server, `dossier-${role}-${Date.now()}@example.com`));
+  return accounts.get(role)!;
+}
+
 async function registerAndLogin(server: ReturnType<typeof buildServer>, email: string) {
   await server.inject({ method: "POST", url: "/api/auth/register", payload: { email, password: PASSWORD, prenom: "Test" } });
   const loginRes = await server.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: PASSWORD } });
@@ -83,7 +92,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("renvoie un dossier vide puis enregistre inscription et hébergement", async () => {
-    const cookie = await registerAndLogin(server, `dossier-a-${Date.now()}@example.com`);
+    const cookie = await account(server, "moi");
     const id = await createBrm(cookie);
 
     const empty = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie } });
@@ -116,7 +125,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("refuse un lien non http(s), une date fausse, un départ avant l'arrivée et un statut inconnu", async () => {
-    const cookie = await registerAndLogin(server, `dossier-b-${Date.now()}@example.com`);
+    const cookie = await account(server, "moi");
     const id = await createBrm(cookie);
     for (const payload of [
       { inscriptionLien: "javascript:alert(1)" },
@@ -130,8 +139,8 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("le dossier d'un autre compte est introuvable (lecture, écriture, pièces)", async () => {
-    const owner = await registerAndLogin(server, `dossier-c-${Date.now()}@example.com`);
-    const other = await registerAndLogin(server, `dossier-d-${Date.now()}@example.com`);
+    const owner = await account(server, "moi");
+    const other = await account(server, "autre");
     const id = await createBrm(owner);
 
     const up = multipart("resa.pdf", "application/pdf", PDF);
@@ -151,7 +160,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("pièces : ajout, lecture protégée, refus des mauvais fichiers, suppression", async () => {
-    const cookie = await registerAndLogin(server, `dossier-e-${Date.now()}@example.com`);
+    const cookie = await account(server, "moi");
     const id = await createBrm(cookie);
 
     const ok = multipart("../../confirmation.pdf", "application/pdf", PDF);
@@ -192,7 +201,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("supprimer le BRM efface ses pièces du disque", async () => {
-    const cookie = await registerAndLogin(server, `dossier-f-${Date.now()}@example.com`);
+    const cookie = await account(server, "moi");
     const id = await createBrm(cookie);
     const up = multipart("resa.pdf", "application/pdf", PDF);
     const created = await server.inject({
@@ -212,8 +221,8 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
 
   it("recherche d'adresse : propositions, coordonnées enregistrées par paire, accès réservé au propriétaire", async () => {
     process.env.GEOCODE_MIN_GAP_MS = "0";
-    const owner = await registerAndLogin(server, `dossier-geo-${Date.now()}@example.com`);
-    const other = await registerAndLogin(server, `dossier-geo2-${Date.now()}@example.com`);
+    const owner = await account(server, "moi");
+    const other = await account(server, "autre");
     const id = await createBrm(owner);
     const url = `/api/brm/${id}/dossier/hebergement/recherche`;
 
@@ -246,8 +255,8 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("pré-remplissage : lit un PDF de confirmation, ne l'enregistre pas, refuse une fausse image et un autre compte", async () => {
-    const owner = await registerAndLogin(server, `dossier-pdf-${Date.now()}@example.com`);
-    const other = await registerAndLogin(server, `dossier-pdf2-${Date.now()}@example.com`);
+    const owner = await account(server, "moi");
+    const other = await account(server, "autre");
     const id = await createBrm(owner);
     const upload = async (name: string, type: string, content: Buffer) => {
       const up = multipart(name, type, content);
@@ -269,8 +278,8 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
   });
 
   it("dossier d'un BRM du calendrier : réservé à qui l'a choisi, privé, et ses pièces restent liées à lui", async () => {
-    const owner = await registerAndLogin(server, `dossier-cat-${Date.now()}@example.com`);
-    const other = await registerAndLogin(server, `dossier-cat2-${Date.now()}@example.com`);
+    const owner = await account(server, "moi");
+    const other = await account(server, "autre");
     const catId = "0123456789abcdef";
     const key = `cat-${catId}`;
     const url = `/api/brm/${key}/dossier`;
