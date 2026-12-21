@@ -30,7 +30,7 @@ export async function personalFiles(userId: string): Promise<string[]> {
     prisma.roadbook.findMany({ where: { userId }, select: { filePath: true } }),
     prisma.licenseDocument.findMany({ where: { userId }, select: { filePath: true } }),
     prisma.parcours.findMany({ where: { brmEvent: { userId } }, select: { filePath: true } }),
-    prisma.brmDossierFile.findMany({ where: { dossier: { brmEvent: { userId } } }, select: { filePath: true } }),
+    prisma.brmDossierFile.findMany({ where: { dossier: { OR: [{ brmEvent: { userId } }, { userId }] } }, select: { filePath: true } }),
   ]);
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { avatar: true } });
   const avatar = parseAvatar(u?.avatar);

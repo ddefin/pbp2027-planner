@@ -5,6 +5,8 @@ import { getSessionUser } from "../lib/session.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { GeocodeError, searchPlaces } from "../lib/geocode.js";
+import { fetchFranceBrmCatalog } from "../lib/acpCatalog.js";
+import { CATALOG_FROM, CATALOG_TO, CALENDAR_DISTANCES } from "../lib/brm.js";
 import { extractPdfText, ocrBuffer, OcrUnavailableError, parseBooking, PdfTextError } from "../lib/bookingExtract.js";
 
 // « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
@@ -97,11 +99,33 @@ const dossierSchema = z.object({
 
 type DossierRow = NonNullable<Awaited<ReturnType<typeof loadDossier>>>;
 
-async function loadDossier(brmEventId: string) {
+// Un dossier se range sous une « clé » : l'identifiant d'un BRM perso (cuid) ou « cat-<id> »
+// pour un BRM du calendrier. Les deux familles ne peuvent pas se confondre (un cuid ne
+// commence jamais par « cat- » et ne contient pas 16 caractères hexadécimaux après).
+const CATALOG_KEY = /^cat-([0-9a-f]{16})$/;
+
+interface Scope {
+  key: string;
+  lieu: () => Promise<string | null>; // chargé seulement pour la recherche d'adresse
+  where: { brmEventId: string } | { userId_catalogEventId: { userId: string; catalogEventId: string } };
+  create: { brmEventId: string } | { userId: string; catalogEventId: string };
+  owns: (d: { brmEventId: string | null; userId: string | null; catalogEventId: string | null }) => boolean;
+}
+
+async function loadDossier(scope: Scope) {
   return prisma.brmDossier.findUnique({
-    where: { brmEventId },
+    where: scope.where,
     include: { files: { orderBy: { createdAt: "desc" } } },
   });
+}
+
+async function catalogVille(catalogEventId: string): Promise<string | null> {
+  try {
+    const events = await fetchFranceBrmCatalog({ from: CATALOG_FROM, to: CATALOG_TO, distances: CALENDAR_DISTANCES });
+    return events.find((e) => e.id === catalogEventId)?.ville ?? null;
+  } catch {
+    return null; // calendrier injoignable : la recherche d'adresse se fera sans la ville
+  }
 }
 
 function day(d: Date | null): string | null {
@@ -111,7 +135,7 @@ function day(d: Date | null): string | null {
 function serialize(d: DossierRow) {
   return {
     id: d.id,
-    brmEventId: d.brmEventId,
+    brmEventId: d.brmEventId ?? (d.catalogEventId ? `cat-${d.catalogEventId}` : ""),
     inscriptionStatut: d.inscriptionStatut,
     inscriptionLien: d.inscriptionLien,
     inscriptionNumero: d.inscriptionNumero,
@@ -137,9 +161,35 @@ function serialize(d: DossierRow) {
   };
 }
 
-async function ownedBrmEvent(userId: string, brmEventId: string) {
-  const e = await prisma.brmEvent.findUnique({ where: { id: brmEventId }, select: { id: true, userId: true } });
-  return e && e.userId === userId ? e : null;
+// Retrouve le BRM visé ET vérifie qu'il est à la personne connectée (sinon null → 404).
+// BRM du calendrier : la personne doit l'avoir choisi (participation) ou y avoir déjà un
+// dossier (qui reste accessible même si elle retire ensuite son choix).
+async function resolveScope(userId: string, key: string): Promise<Scope | null> {
+  const cat = CATALOG_KEY.exec(key);
+  if (cat) {
+    const catalogEventId = cat[1];
+    const [participation, existing] = await Promise.all([
+      prisma.brmParticipation.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { id: true } }),
+      prisma.brmDossier.findUnique({ where: { userId_catalogEventId: { userId, catalogEventId } }, select: { id: true } }),
+    ]);
+    if (!participation && !existing) return null;
+    return {
+      key,
+      lieu: () => catalogVille(catalogEventId),
+      where: { userId_catalogEventId: { userId, catalogEventId } },
+      create: { userId, catalogEventId },
+      owns: (d) => d.userId === userId && d.catalogEventId === catalogEventId,
+    };
+  }
+  const e = await prisma.brmEvent.findUnique({ where: { id: key }, select: { id: true, userId: true, lieu: true } });
+  if (!e || e.userId !== userId) return null;
+  return {
+    key,
+    lieu: async () => e.lieu,
+    where: { brmEventId: key },
+    create: { brmEventId: key },
+    owns: (d) => d.brmEventId === key,
+  };
 }
 
 // Nom de fichier sûr pour l'en-tête HTTP : sans guillemet, retour à la ligne ni séparateur de chemin.
@@ -155,9 +205,10 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const dossiers = await prisma.brmDossier.findMany({
-      where: { brmEvent: { userId: user.id } },
+      where: { OR: [{ brmEvent: { userId: user.id } }, { userId: user.id }] },
       select: {
         brmEventId: true,
+        catalogEventId: true,
         inscriptionStatut: true,
         hebergementNom: true,
         hebergementArrivee: true,
@@ -166,7 +217,7 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     });
     return reply.send({
       dossiers: dossiers.map((d) => ({
-        brmEventId: d.brmEventId,
+        brmEventId: d.brmEventId ?? (d.catalogEventId ? `cat-${d.catalogEventId}` : ""),
         inscriptionStatut: d.inscriptionStatut,
         hasHebergement: Boolean(d.hebergementNom || d.hebergementArrivee),
         fileCount: d._count.files,
@@ -179,10 +230,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId } = request.params as { brmEventId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     reply.header("cache-control", "private, no-store");
-    const dossier = await loadDossier(brmEventId);
+    const dossier = await loadDossier(scope);
     return reply.send({ dossier: dossier ? serialize(dossier) : null });
   });
 
@@ -191,7 +243,8 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId } = request.params as { brmEventId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const parsed = dossierSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_input", details: parsed.error.flatten() });
@@ -225,11 +278,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (arrivee && depart && depart < arrivee) return reply.code(400).send({ error: "invalid_dates" });
 
     await prisma.brmDossier.upsert({
-      where: { brmEventId },
-      create: { brmEventId, ...data },
+      where: scope.where,
+      create: { ...scope.create, ...data },
       update: data,
     });
-    const dossier = await loadDossier(brmEventId);
+    const dossier = await loadDossier(scope);
     reply.header("cache-control", "private, no-store");
     return reply.send({ dossier: dossier ? serialize(dossier) : null });
   });
@@ -241,8 +294,8 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId } = request.params as { brmEventId: string };
-    const event = await prisma.brmEvent.findUnique({ where: { id: brmEventId }, select: { id: true, userId: true, lieu: true } });
-    if (!event || event.userId !== user.id) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const q = String((request.query as { q?: string }).q ?? "").trim();
     if (q.length < 3 || q.length > 120) return reply.code(400).send({ error: "invalid_query" });
@@ -254,7 +307,7 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     }
 
     try {
-      const resultats = await searchPlaces(q, event.lieu);
+      const resultats = await searchPlaces(q, await scope.lieu());
       reply.header("cache-control", "private, no-store");
       return reply.send({ resultats });
     } catch (e) {
@@ -270,7 +323,8 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId } = request.params as { brmEventId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const kindRaw = (request.query as { kind?: string }).kind ?? "autre";
     if (!(FILE_KINDS as readonly string[]).includes(kindRaw)) return reply.code(400).send({ error: "invalid_kind" });
@@ -285,8 +339,8 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!matchesSignature(mimeType, buffer)) return reply.code(400).send({ error: "invalid_file_type" });
 
     const dossier = await prisma.brmDossier.upsert({
-      where: { brmEventId },
-      create: { brmEventId },
+      where: scope.where,
+      create: scope.create,
       update: {},
       select: { id: true },
     });
@@ -313,10 +367,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
 
     const content = await readUploadedFile(f.filePath).catch(() => null);
     if (!content) return reply.code(404).send({ error: "not_found" });
@@ -335,10 +390,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
     const imageExt: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
     const isPdf = f.fileMimeType === "application/pdf";
     if (!isPdf && !imageExt[f.fileMimeType]) return reply.code(400).send({ error: "unsupported_type" }); // HEIC non lu
@@ -374,10 +430,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
 
     const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
-    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
 
     const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
-    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+    if (!f || !scope.owns(f.dossier)) return reply.code(404).send({ error: "not_found" });
 
     await deleteUploadedFile(f.filePath);
     await prisma.brmDossierFile.delete({ where: { id: fileId } });

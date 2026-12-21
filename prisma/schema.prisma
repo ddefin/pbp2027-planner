@@ -36,6 +36,7 @@ model User {
   licenseDocuments       LicenseDocument[]
   brmEvents              BrmEvent[]
   brmParticipations      BrmParticipation[]
+  brmDossiers            BrmDossier[]
   webhookSubscriptions   WebhookSubscription[]
   groupMessages          GroupMessage[]
   sentDirectMessages     DirectMessage[]       @relation("DmSender")
@@ -662,8 +663,13 @@ model BrmReminder {
 // pièce d'identité ni de mot de passe : l'interface le rappelle à l'utilisateur.
 model BrmDossier {
   id                 String           @id @default(cuid())
-  brmEventId         String           @unique
-  brmEvent           BrmEvent         @relation(fields: [brmEventId], references: [id], onDelete: Cascade)
+  // Un dossier se rattache SOIT à un BRM perso (brmEventId), SOIT à un BRM du calendrier
+  // (userId + catalogEventId, clé « cat-<id> » côté API) : jamais aux deux.
+  brmEventId         String?          @unique
+  brmEvent           BrmEvent?        @relation(fields: [brmEventId], references: [id], onDelete: Cascade)
+  userId             String?
+  user               User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  catalogEventId     String?
   inscriptionStatut  String           @default("a-faire")
   inscriptionLien    String?
   inscriptionNumero  String?
@@ -681,6 +687,8 @@ model BrmDossier {
   files              BrmDossierFile[]
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
+
+  @@unique([userId, catalogEventId])
 }
 
 // Pièce jointe d'un dossier : stockée sur disque (voir lib/fileStorage.ts), jamais en base.

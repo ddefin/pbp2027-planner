@@ -1,9 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
 import { analyseDossierFile, type BookingSuggestions, dossierFileUrl, searchHebergement, type PlaceSuggestion, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
 import { ApiError } from "../api/auth";
+import { listCatalog, type CatalogEvent } from "../api/brmCatalog";
 
 const STATUTS: { value: DossierStatut; label: string }[] = [
   { value: "a-faire", label: "À faire" },
@@ -76,13 +77,31 @@ export function DossierPage() {
   const id = brmEventId ?? "";
   const { dossier, files, loading, error, save, upload, remove } = useBrmDossier(id);
   const brm = useBrmEvents();
-  const event = brm.events?.find((e) => e.id === id);
+  // Clé « cat-<id> » : BRM du calendrier ; sinon BRM perso du tableau de bord.
+  const catalogId = /^cat-([0-9a-f]{16})$/.exec(id)?.[1] ?? null;
+  const [catalogEvent, setCatalogEvent] = useState<CatalogEvent | null>(null);
+  useEffect(() => {
+    if (!catalogId) return;
+    let cancelled = false;
+    listCatalog()
+      .then((r) => !cancelled && setCatalogEvent(r.events.find((e) => e.id === catalogId) ?? null))
+      .catch(() => undefined); // le titre est facultatif : le dossier reste utilisable sans
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogId]);
+  const personal = catalogId ? undefined : brm.events?.find((e) => e.id === id);
+  const event = catalogEvent
+    ? { distance: catalogEvent.distance, lieu: catalogEvent.ville, date: catalogEvent.date }
+    : personal
+      ? { distance: personal.distance, lieu: personal.lieu, date: personal.date }
+      : undefined;
 
   return (
     <div className="wrap-wide">
       <div style={{ marginBottom: 16 }}>
-        <Link to="/" className="hint" style={{ textDecoration: "underline" }}>
-          ← Retour au tableau de bord
+        <Link to={catalogId ? "/calendrier" : "/"} className="hint" style={{ textDecoration: "underline" }}>
+          {catalogId ? "← Retour au calendrier" : "← Retour au tableau de bord"}
         </Link>
       </div>
 
