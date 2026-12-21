@@ -142,3 +142,10 @@ export function saveErrorMessage(e: unknown): string {
   }
   return "Enregistrement impossible, réessaie.";
 }
+
+// « Pascal », « Pascal et Vincent », « Pascal, Vincent et Cyril ».
+export function joinNames(names: string[]): string {
+  if (names.length === 0) return "ton équipe";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}`;
+}

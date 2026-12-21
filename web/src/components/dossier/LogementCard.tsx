@@ -2,8 +2,10 @@ import { useState } from "react";
 import { ChevronDown, ExternalLink, MapPin, Navigation, Search, Trash2, Users } from "lucide-react";
 import { analyseDossierFile, searchHebergement, type BookingSuggestions, type DossierFile, type PlaceSuggestion } from "../../api/brmDossier";
 import { Pieces } from "./Pieces";
+import { Visibility } from "./Visibility";
 import {
   ETAPES,
+  joinNames,
   SUGGESTION_FIELDS,
   analyseErrorMessage,
   formatDay,
@@ -127,7 +129,7 @@ export function LogementCard({
   }
 
   return (
-    <article className={`dz-lodging${expanded ? " is-open" : ""}`} aria-labelledby={id("title")}>
+    <article className={`dz-lodging${expanded ? " is-open" : ""}${owner || (teamNames && l.partage) ? " is-shared" : ""}`} aria-labelledby={id("title")}>
       <header className="dz-lodging-head">
         <span className="dz-num" aria-hidden="true">
           {index + 1}
@@ -148,11 +150,7 @@ export function LogementCard({
             )}
           </span>
         </button>
-        {(owner || l.partage) && (
-          <span className="dz-pill is-shared" title={owner ? `Logement commun ajouté par ${owner}` : "Commun à l'équipe"}>
-            <Users size={12} aria-hidden="true" /> {owner ? `De ${owner}` : "Commun"}
-          </span>
-        )}
+        {(owner || teamNames) && <Visibility shared={l.partage} names={teamNames ?? []} by={owner} />}
         <span className={`dz-pill ${complete ? "is-ok" : "is-todo"}`}>{complete ? "Complet" : "À compléter"}</span>
         <span className="dz-lodging-tools">
           {canManage && (
@@ -181,7 +179,12 @@ export function LogementCard({
 
       {expanded && (
         <div className="dz-lodging-body" id={id("body")}>
-          {owner && <p className="dz-shared-note">Logement commun ajouté par {owner} : tes modifications et tes documents sont visibles par l'équipe.</p>}
+          {owner && (
+            <p className="dz-shared-note">
+              <Users size={14} aria-hidden="true" /> Logement partagé par {owner}. Ce que tu modifies ici et les documents que tu ajoutes sont
+              visibles par toute l'équipe.
+            </p>
+          )}
           {canManage && teamNames && onTogglePartage && (
             <label className="dz-switch">
               <input
@@ -200,11 +203,11 @@ export function LogementCard({
               />
               <span className="dz-switch-track" aria-hidden="true" />
               <span>
-                <strong>Logement commun</strong>
+                <strong>Partager ce logement avec {joinNames(teamNames)}</strong>
                 <small>
                   {l.partage
-                    ? `Visible et modifiable par ${teamNames.join(", ") || "l'équipe"}, avec ses documents.`
-                    : `Partage ce logement avec ${teamNames.join(", ") || "l'équipe"} pour éviter de le saisir deux fois.`}
+                    ? `Partagé : ${joinNames(teamNames)} le voit, peut le modifier et voit ses documents.`
+                    : `Privé : toi seul le vois. Active pour que ${joinNames(teamNames)} n'ait pas à le ressaisir.`}
                 </small>
               </span>
             </label>
@@ -298,7 +301,7 @@ export function LogementCard({
             <Pieces
               brmEventId={brmEventId}
               files={files}
-              label="Ajouter la confirmation"
+              label={owner || (teamNames && l.partage) ? "Ajouter la confirmation (visible par l'équipe)" : "Ajouter la confirmation"}
               onUpload={onUpload}
               onRemove={onRemoveFile}
               onAnalyse={handleAnalyse}

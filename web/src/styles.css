@@ -5975,3 +5975,76 @@ html {
     grid-column: 1 / -1;
   }
 }
+
+/* Mon dossier — qui voit quoi */
+.dz-vis {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font: 700 11.5px/1 var(--font-body);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.dz-card-head .dz-vis {
+  margin-left: auto;
+}
+.dz-vis.is-shared {
+  background: color-mix(in srgb, var(--d200, #3b82f6) 18%, transparent);
+  color: color-mix(in srgb, var(--d200, #3b82f6) 70%, var(--fg));
+}
+.dz-vis.is-private {
+  background: var(--dz-soft-2);
+  color: var(--fg-muted);
+}
+.dz-lodging.is-shared {
+  border-left: 4px solid var(--d200, #3b82f6);
+}
+.dz-shared-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.dz-shared-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.dz-whosees {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.dz-whosees > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  border-left: 3px solid var(--fg-muted);
+  background: var(--dz-soft);
+}
+.dz-whosees > .is-shared {
+  border-left-color: var(--d200, #3b82f6);
+  background: color-mix(in srgb, var(--d200, #3b82f6) 10%, transparent);
+}
+.dz-whosees-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+@media (max-width: 680px) {
+  .dz-lodging-head .dz-vis {
+    order: 3;
+    margin-left: 44px;
+  }
+  .dz-lodging-head .dz-vis + .dz-pill {
+    margin-left: 0;
+  }
+  .dz-card-head {
+    flex-wrap: wrap;
+  }
+}

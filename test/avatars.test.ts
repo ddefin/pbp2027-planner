@@ -113,7 +113,11 @@ describe("Avatars", () => {
     expect(avatar.url).toMatch(/^\/api\/avatars\/[A-Za-z0-9_-]{16}\?v=\d+$/);
     const alice = await prisma.user.findUniqueOrThrow({ where: { email: "alice@example.com" } });
     expect(avatar.url).not.toContain(alice.id); // jamais l'id du compte dans l'adresse
-    expect(JSON.stringify(res.json())).not.toContain("avatars/1"); // ni le chemin du fichier
+    // ni le chemin du fichier sur le disque (comparé au vrai chemin : l'ancienne vérification
+    // « avatars/1 » échouait au hasard quand la clé publique tirée commençait par « 1 »)
+    const storedPath = JSON.parse(alice.avatar ?? "{}").path as string;
+    expect(storedPath).toBeTruthy();
+    expect(JSON.stringify(res.json())).not.toContain(storedPath);
 
     const img = await server.inject({ method: "GET", url: avatar.url, headers: { cookie: b } });
     expect(img.statusCode).toBe(200);
