@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BedDouble, Check, Lock, Paperclip, Plus, Ticket } from "lucide-react";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
 import { listCatalog, type CatalogEvent } from "../api/brmCatalog";
-import type { Dossier, DossierFile, DossierStatut } from "../api/brmDossier";
+import { deleteDossierFile, setHebergementPartage, uploadDossierFile, type Dossier, type DossierFile, type DossierStatut } from "../api/brmDossier";
+import { getEquipe, inviter, quitterEquipe, saveHebergementCommun, saveOrganisation, type Equipe, type EquipeMembre, type HebergementCommun } from "../api/brmEquipe";
+import { EquipeCard, toOrgForm, type OrgForm } from "../components/dossier/EquipeCard";
 import { LogementCard } from "../components/dossier/LogementCard";
 import { Pieces } from "../components/dossier/Pieces";
 import {
@@ -15,10 +17,11 @@ import {
   daysUntil,
   formatLong,
   isComplete,
+  diffLogement,
   isHttpUrl,
   saveErrorMessage,
+  sameLogement,
   toForm,
-  toInput,
   type LogementForm,
 } from "../components/dossier/utils";
 
@@ -60,7 +63,40 @@ export function DossierPage() {
       ? { distance: personal.distance, lieu: personal.lieu, date: personal.date }
       : undefined;
 
-  const { dossier, loading, error } = dossierApi;
+  const { dossier, loading, error, refresh } = dossierApi;
+
+  // Équipe (brevets du calendrier seulement) : undefined = chargement.
+  const [equipe, setEquipe] = useState<Equipe | null | undefined>(catalogId ? undefined : null);
+  const loadEquipe = useCallback(async () => {
+    if (!catalogId) return;
+    try {
+      setEquipe(await getEquipe(id));
+    } catch {
+      setEquipe(null);
+    }
+  }, [catalogId, id]);
+  useEffect(() => {
+    loadEquipe();
+  }, [loadEquipe]);
+
+  // Rechargement complet (après avoir quitté l'équipe, ou au retour sur l'onglet s'il n'y a
+  // rien en cours de saisie) : l'éditeur repart des données à jour.
+  const [version, setVersion] = useState(0);
+  const dirtyRef = useRef(false);
+  const lastLoad = useRef(Date.now());
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const reload = useCallback(async () => {
+    lastLoad.current = Date.now();
+    await Promise.all([refresh(), loadEquipe()]);
+    setVersion((v) => v + 1);
+  }, [refresh, loadEquipe]);
+  useEffect(() => {
+    const h = () => {
+      if (document.visibilityState === "visible" && !dirtyRef.current && Date.now() - lastLoad.current > 20_000) reload();
+    };
+    document.addEventListener("visibilitychange", h);
+    return () => document.removeEventListener("visibilitychange", h);
+  }, [reload]);
 
   return (
     <div className="wrap-wide dz">
@@ -75,7 +111,23 @@ export function DossierPage() {
         </div>
       )}
       {loading && <div className="dz-skeleton" aria-busy="true" aria-label="Chargement du dossier" />}
-      {!loading && !error && dossier !== undefined && <DossierEditor key={id} brmEventId={id} initial={dossier} event={event} api={dossierApi} />}
+      {!loading && !error && dossier !== undefined && equipe !== undefined && (
+        <DossierEditor
+          key={`${id}-${version}`}
+          brmEventId={id}
+          initial={dossier}
+          initialEquipe={equipe}
+          teamEnabled={!!catalogId}
+          event={event}
+          api={dossierApi}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          onDirtyChange={(d) => {
+            dirtyRef.current = d;
+          }}
+          onReload={reload}
+        />
+      )}
     </div>
   );
 }
@@ -89,7 +141,34 @@ interface Inscription {
   notes: string;
 }
 
-function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string; initial: Dossier | null; event?: EventInfo; api: Api }) {
+interface CommunMeta {
+  proprietaire: string;
+  files: HebergementCommun["files"];
+}
+
+function DossierEditor({
+  brmEventId,
+  initial,
+  initialEquipe,
+  teamEnabled,
+  event,
+  api,
+  expanded,
+  setExpanded,
+  onDirtyChange,
+  onReload,
+}: {
+  brmEventId: string;
+  initial: Dossier | null;
+  initialEquipe: Equipe | null;
+  teamEnabled: boolean;
+  event?: EventInfo;
+  api: Api;
+  expanded: Record<string, boolean>;
+  setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  onDirtyChange: (dirty: boolean) => void;
+  onReload: () => Promise<void>;
+}) {
   const { files, save, upload, remove, addLogement, removeLogement } = api;
 
   // Saisie lue une seule fois : ajouter une pièce ou un logement n'écrase jamais ce qui est en cours.
@@ -102,21 +181,46 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
         notes: initial?.inscriptionNotes ?? "",
       } as Inscription,
       logements: (initial?.hebergements ?? []).map(toForm),
+      org: toOrgForm(initialEquipe?.organisation),
+      communs: (initialEquipe?.hebergements ?? []).map(toForm),
     }),
-    [initial],
+    [initial, initialEquipe],
   );
   const [insc, setInsc] = useState<Inscription>(start.insc);
   const [logements, setLogements] = useState<LogementForm[]>(start.logements);
   // Dernier état connu du serveur, pour savoir s'il reste des modifications à enregistrer.
   const [saved, setSaved] = useState(start);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(start.logements.map((l) => [l.id, !isComplete(l)])),
+  const [org, setOrg] = useState<OrgForm>(start.org);
+  const [communs, setCommuns] = useState<LogementForm[]>(start.communs);
+  const [communMeta, setCommunMeta] = useState<Record<string, CommunMeta>>(() =>
+    Object.fromEntries((initialEquipe?.hebergements ?? []).map((h) => [h.id, { proprietaire: h.proprietaire, files: h.files }])),
   );
+  const [team, setTeam] = useState<{ membres: EquipeMembre[]; modifiePar: string | null; modifieLe: string | null } | null>(
+    initialEquipe ? { membres: initialEquipe.membres, modifiePar: initialEquipe.modifiePar, modifieLe: initialEquipe.modifieLe } : null,
+  );
+  // Dépliés par défaut : les logements à compléter (l'état est gardé si la page se recharge).
+  useEffect(() => {
+    setExpanded((prev) => {
+      const next = { ...prev };
+      for (const l of [...start.logements, ...start.communs]) if (!(l.id in next)) next[l.id] = !isComplete(l);
+      return next;
+    });
+  }, [start, setExpanded]);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const dirty = JSON.stringify({ insc, logements }) !== JSON.stringify({ insc: saved.insc, logements: saved.logements });
+  const savedById = (list: LogementForm[]) => new Map(list.map((l) => [l.id, l]));
+  const orgPatch = Object.fromEntries(Object.entries(org).filter(([k, v]) => saved.org[k as keyof OrgForm] !== v)) as Partial<OrgForm>;
+  const dirty =
+    JSON.stringify(insc) !== JSON.stringify(saved.insc) ||
+    logements.length !== saved.logements.length ||
+    logements.some((l, i) => saved.logements[i]?.id !== l.id || !sameLogement(l, saved.logements[i])) ||
+    (team !== null && Object.keys(orgPatch).length > 0) ||
+    communs.some((c) => !sameLogement(c, savedById(saved.communs).get(c.id)));
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
 
   // Prévenir avant de quitter la page avec des modifications non enregistrées.
   useEffect(() => {
@@ -142,22 +246,37 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
       setBusy(true);
       setToast(null);
       try {
+        // Seuls les champs modifiés partent : on n'écrase pas ce qu'un coéquipier a saisi entre-temps.
+        const base = savedById(saved.logements);
         await save({
           inscriptionStatut: insc.statut,
           inscriptionLien: insc.lien,
           inscriptionNumero: insc.numero,
           inscriptionNotes: insc.notes,
-          hebergements: logements.map(toInput),
+          hebergements: logements.map((l) => ({ id: l.id, ...diffLogement(l, base.get(l.id)) })),
         });
-        setSaved({ insc, logements });
-        setToast({ ok: true, text: "Dossier enregistré" });
+        setSaved((prev) => ({ ...prev, insc, logements }));
+
+        if (team && Object.keys(orgPatch).length > 0) {
+          const e = await saveOrganisation(brmEventId, orgPatch);
+          setTeam((t) => (t ? { ...t, modifiePar: e.modifiePar, modifieLe: e.modifieLe } : t));
+          setSaved((prev) => ({ ...prev, org }));
+        }
+
+        const baseCommuns = savedById(saved.communs);
+        for (const c of communs) {
+          if (sameLogement(c, baseCommuns.get(c.id))) continue;
+          await saveHebergementCommun(brmEventId, c.id, diffLogement(c, baseCommuns.get(c.id)));
+        }
+        setSaved((prev) => ({ ...prev, communs }));
+        setToast({ ok: true, text: team ? "Dossier enregistré — l'équipe voit la mise à jour" : "Dossier enregistré" });
       } catch (err) {
         setToast({ ok: false, text: saveErrorMessage(err) });
       } finally {
         setBusy(false);
       }
     },
-    [busy, insc, logements, save],
+    [busy, insc, logements, save, saved, team, org, orgPatch, communs, brmEventId],
   );
 
   // Ctrl/Cmd + S : enregistrer.
@@ -205,14 +324,52 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
     }
   }
 
-  function move(index: number, delta: -1 | 1) {
-    setLogements((prev) => {
-      const next = [...prev];
-      const [it] = next.splice(index, 1);
-      next.splice(index + delta, 0, it);
-      return next;
-    });
+  async function togglePartage(lid: string, partage: boolean) {
+    try {
+      await setHebergementPartage(brmEventId, lid, partage);
+      const flag = (list: LogementForm[]) => list.map((x) => (x.id === lid ? { ...x, partage } : x));
+      setLogements(flag);
+      setSaved((prev) => ({ ...prev, logements: flag(prev.logements) }));
+    } catch {
+      setToast({ ok: false, text: "Partage impossible, réessaie." });
+    }
   }
+
+  async function handleInvite(userId: string) {
+    const e = await inviter(brmEventId, userId);
+    if (!team) {
+      const o = toOrgForm(e.organisation);
+      setOrg(o);
+      setSaved((prev) => ({ ...prev, org: o }));
+    }
+    setTeam({ membres: e.membres, modifiePar: e.modifiePar, modifieLe: e.modifieLe });
+  }
+
+  async function handleLeave() {
+    const warn = dirty ? "\n\nTes modifications non enregistrées seront perdues." : "";
+    if (!confirm(`Quitter l'équipe ? Tes logements communs redeviendront privés et tu ne verras plus ceux des autres.${warn}`)) return;
+    try {
+      await quitterEquipe(brmEventId);
+      await onReload();
+    } catch {
+      setToast({ ok: false, text: "Impossible de quitter l'équipe, réessaie." });
+    }
+  }
+
+  const patchCommun = (cid: string) => (patch: Partial<LogementForm>) =>
+    setCommuns((prev) => prev.map((x) => (x.id === cid ? { ...x, ...patch } : x)));
+
+  async function uploadCommun(cid: string, file: File) {
+    const f = await uploadDossierFile(brmEventId, "hebergement", file, cid);
+    setCommunMeta((prev) => ({ ...prev, [cid]: { ...prev[cid], files: [{ ...f, canDelete: true }, ...prev[cid].files] } }));
+  }
+
+  async function removeCommunFile(cid: string, fileId: string) {
+    await deleteDossierFile(brmEventId, fileId);
+    setCommunMeta((prev) => ({ ...prev, [cid]: { ...prev[cid], files: prev[cid].files.filter((f) => f.id !== fileId) } }));
+  }
+
+  const teamNames = team ? team.membres.filter((m) => !m.moi).map((m) => m.prenom) : null;
 
   const patchLogement = (lid: string) => (patch: Partial<LogementForm>) =>
     setLogements((prev) => prev.map((x) => (x.id === lid ? { ...x, ...patch } : x)));
@@ -223,20 +380,27 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
   const otherFiles = files.filter((f) => f.kind === "autre" || (f.kind === "hebergement" && f.hebergementId && !logements.some((l) => l.id === f.hebergementId)));
   const inscFiles = files.filter((f) => f.kind === "inscription");
 
-  const completeCount = logements.filter(isComplete).length;
+  const allLogements = [...logements, ...communs];
+  const completeCount = allLogements.filter(isComplete).length;
   const statut = STATUTS.find((s) => s.value === insc.statut)!;
   const steps = [
     { label: "Inscription", done: insc.statut === "inscrit" || insc.statut === "confirme", detail: statut.label },
     {
       label: "Hébergement",
-      done: logements.length > 0 && completeCount === logements.length,
-      detail: logements.length ? `${completeCount}/${logements.length} complet${completeCount > 1 ? "s" : ""}` : "Aucun",
+      done: allLogements.length > 0 && completeCount === allLogements.length,
+      detail: allLogements.length ? `${completeCount}/${allLogements.length} complet${completeCount > 1 ? "s" : ""}` : "Aucun",
     },
     { label: "Documents", done: files.length > 0, detail: files.length ? `${files.length} pièce${files.length > 1 ? "s" : ""}` : "Aucun" },
   ];
   const progress = steps.filter((s) => s.done).length;
   const j = event ? daysUntil(event.date) : null;
-  const usedEtapes = new Set(logements.map((l) => l.libelle));
+  const usedEtapes = new Set(allLogements.map((l) => l.libelle));
+  // Ordre chronologique d'après les dates ENREGISTRÉES (rien ne saute pendant la saisie) ;
+  // sans date : à la fin, dans l'ordre d'ajout.
+  const savedArrivee = new Map([...saved.logements, ...saved.communs].map((x) => [x.id, x.arrivee]));
+  const ordered = [...logements.map((l) => ({ l, commun: false })), ...communs.map((l) => ({ l, commun: true }))]
+    .map((x, n) => ({ ...x, n, k: savedArrivee.get(x.l.id) || "~" }))
+    .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.n - b.n));
 
   return (
     <form onSubmit={handleSave} className="dz-form">
@@ -261,7 +425,9 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
           )}
           <p className="dz-private">
             <Lock size={13} aria-hidden="true" />
-            Privé — visible de toi seul. Ni carte bancaire, ni pièce d'identité, ni mot de passe.
+            {team
+              ? "Privé, sauf l'organisation et les logements communs partagés avec ton équipe. Ni carte bancaire, ni pièce d'identité, ni mot de passe."
+              : "Privé — visible de toi seul. Ni carte bancaire, ni pièce d'identité, ni mot de passe."}
           </p>
         </div>
         <ol className="dz-steps" aria-label={`Avancement : ${progress} sur 3`}>
@@ -276,6 +442,19 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
           ))}
         </ol>
       </header>
+
+      {teamEnabled && (
+        <EquipeCard
+          brmEventId={brmEventId}
+          membres={team?.membres ?? null}
+          org={org}
+          modifiePar={team?.modifiePar ?? null}
+          modifieLe={team?.modifieLe ?? null}
+          onOrgChange={(patch) => setOrg((o) => ({ ...o, ...patch }))}
+          onInvite={handleInvite}
+          onLeave={handleLeave}
+        />
+      )}
 
       {/* Inscription */}
       <section className="dz-card" aria-labelledby="dz-insc">
@@ -333,30 +512,52 @@ function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string
             <BedDouble size={18} aria-hidden="true" />
           </span>
           <h2 id="dz-heb">Hébergements</h2>
-          {logements.length > 0 && <span className="dz-count">{logements.length}</span>}
+          {allLogements.length > 0 && <span className="dz-count">{allLogements.length}</span>}
         </div>
         <p className="dz-help">{conseilHebergement(event?.distance)}</p>
 
-        {logements.length === 0 && <div className="dz-empty">Aucun hébergement pour l'instant.</div>}
+        {allLogements.length === 0 && <div className="dz-empty">Aucun hébergement pour l'instant.</div>}
 
         <div className="dz-lodgings">
-          {logements.map((l, i) => (
-            <LogementCard
-              key={l.id}
-              index={i}
-              count={logements.length}
-              value={l}
-              expanded={!!expanded[l.id]}
-              brmEventId={brmEventId}
-              files={filesOf(l.id, i)}
-              onChange={patchLogement(l.id)}
-              onToggle={() => setExpanded((p) => ({ ...p, [l.id]: !p[l.id] }))}
-              onMove={(d) => move(i, d)}
-              onDelete={() => handleDelete(l, i)}
-              onUpload={(f) => upload("hebergement", f, l.id)}
-              onRemoveFile={remove}
-            />
-          ))}
+          {ordered.map(({ l, commun }, i) =>
+            commun ? (
+              <LogementCard
+                key={l.id}
+                index={i}
+                count={allLogements.length}
+                value={l}
+                expanded={!!expanded[l.id]}
+                brmEventId={brmEventId}
+                files={communMeta[l.id]?.files ?? []}
+                onChange={patchCommun(l.id)}
+                onToggle={() => setExpanded((p) => ({ ...p, [l.id]: !p[l.id] }))}
+                onMove={() => undefined}
+                onDelete={() => undefined}
+                onUpload={(f) => uploadCommun(l.id, f)}
+                onRemoveFile={(fid) => removeCommunFile(l.id, fid)}
+                owner={communMeta[l.id]?.proprietaire || "un coéquipier"}
+                canRemoveFile={(f) => !!(f as { canDelete?: boolean }).canDelete}
+              />
+            ) : (
+              <LogementCard
+                key={l.id}
+                index={i}
+                count={allLogements.length}
+                value={l}
+                expanded={!!expanded[l.id]}
+                brmEventId={brmEventId}
+                files={filesOf(l.id, logements.indexOf(l))}
+                onChange={patchLogement(l.id)}
+                onToggle={() => setExpanded((p) => ({ ...p, [l.id]: !p[l.id] }))}
+                onMove={() => undefined}
+                onDelete={() => handleDelete(l, i)}
+                onUpload={(f) => upload("hebergement", f, l.id)}
+                onRemoveFile={remove}
+                teamNames={teamNames}
+                onTogglePartage={(v) => togglePartage(l.id, v)}
+              />
+            ),
+          )}
         </div>
 
         {logements.length < 6 && (

@@ -28,11 +28,14 @@ export interface Hebergement {
   ref: string | null;
   annulation: string | null;
   notes: string | null;
+  // Commun à l'équipe du brevet.
+  partage: boolean;
 }
 
 // À l'enregistrement : chaîne vide = effacer la valeur.
 export interface HebergementInput {
   id: string;
+  partage?: never;
   libelle?: string;
   nom?: string;
   adresse?: string;
@@ -169,4 +172,11 @@ export function analyseDossierFile(brmEventId: string, fileId: string) {
     `/brm/${brmEventId}/dossier/files/${fileId}/analyse`,
     { method: "POST" },
   );
+}
+
+export function setHebergementPartage(brmEventId: string, hebergementId: string, partage: boolean) {
+  return request<{ dossier: Dossier }>(`/brm/${brmEventId}/dossier/hebergements/${hebergementId}/partage`, {
+    method: "PUT",
+    body: JSON.stringify({ partage }),
+  }).then((r) => r.dossier);
 }
