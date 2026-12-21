@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
 // Pré-remplissage du dossier à partir du texte d'une confirmation de réservation (PDF).
 //
 // Tout se passe sur le serveur : le PDF n'est envoyé à aucun service externe. Les règles
@@ -107,6 +112,7 @@ export function parseBooking(rawText: string): BookingSuggestions {
 }
 
 export class PdfTextError extends Error {}
+export class OcrUnavailableError extends Error {}
 
 export async function extractPdfText(buffer: Buffer): Promise<string> {
   try {
@@ -117,4 +123,57 @@ export async function extractPdfText(buffer: Buffer): Promise<string> {
   } catch (e) {
     throw new PdfTextError(e instanceof Error ? e.message : "PDF illisible");
   }
+}
+
+// ---- OCR (PDF scannés et captures d'écran) -------------------------------------------------
+// Tesseract et pdftoppm (poppler) installés dans l'image Docker ; tout reste sur le serveur.
+// Un seul OCR à la fois : c'est gourmand, et sur un NAS on préfère une file d'attente à un
+// serveur qui rame pour tout le monde.
+
+const OCR_LANGS = process.env.OCR_LANGS || "fra+eng+spa";
+const OCR_TIMEOUT_MS = 90_000;
+const OCR_MAX_PAGES = 3;
+let ocrQueue: Promise<unknown> = Promise.resolve();
+
+function run(cmd: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { timeout: OCR_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+      if (!err) return resolve(stdout);
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return reject(new OcrUnavailableError(`${cmd} introuvable`));
+      reject(new PdfTextError(`${cmd} a échoué`));
+    });
+  });
+}
+
+async function ocrImageFile(file: string): Promise<string> {
+  return run("tesseract", [file, "stdout", "-l", OCR_LANGS, "--psm", "3"]);
+}
+
+function serialized<T>(task: () => Promise<T>): Promise<T> {
+  const next = ocrQueue.then(task, task);
+  ocrQueue = next.catch(() => undefined);
+  return next;
+}
+
+/** OCR d'une image (PNG, JPEG, WebP) ou des premières pages d'un PDF sans texte. */
+export function ocrBuffer(buffer: Buffer, kind: "pdf" | "image", imageExt = "png"): Promise<string> {
+  return serialized(async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "ocr-"));
+    try {
+      if (kind === "image") {
+        const f = path.join(dir, `in.${imageExt}`);
+        await writeFile(f, buffer);
+        return await ocrImageFile(f);
+      }
+      const pdf = path.join(dir, "in.pdf");
+      await writeFile(pdf, buffer);
+      await run("pdftoppm", ["-r", "200", "-l", String(OCR_MAX_PAGES), "-png", pdf, path.join(dir, "page")]);
+      const pages = (await readdir(dir)).filter((n) => n.startsWith("page") && n.endsWith(".png")).sort();
+      const parts: string[] = [];
+      for (const n of pages) parts.push(await ocrImageFile(path.join(dir, n)));
+      return parts.join("\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 }

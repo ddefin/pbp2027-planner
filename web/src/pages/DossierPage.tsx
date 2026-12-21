@@ -56,7 +56,9 @@ const SUGGESTION_ORDER = Object.keys(SUGGESTION_LABELS) as (keyof BookingSuggest
 function analyseErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "rate_limited") return "Trop de lectures d'affilée, réessaie dans quelques minutes.";
-    if (e.code === "pdf_unreadable") return "Ce PDF n'a pas pu être lu. Saisis les informations à la main.";
+    if (e.code === "pdf_unreadable") return "Ce document n'a pas pu être lu. Saisis les informations à la main.";
+    if (e.code === "ocr_unavailable") return "La lecture des scans n'est pas installée sur le serveur. Saisis les informations à la main.";
+    if (e.code === "unsupported_type") return "Ce format d'image n'est pas lisible (HEIC). Fais une capture d'écran ou un export en JPEG/PNG.";
   }
   return "Lecture impossible pour le moment — saisis les informations à la main.";
 }
@@ -141,7 +143,7 @@ function DossierForm({
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchMsg, setSearchMsg] = useState<string | null>(null);
-  const [proposal, setProposal] = useState<{ fileName: string; values: BookingSuggestions; checked: Record<string, boolean> } | null>(null);
+  const [proposal, setProposal] = useState<{ fileName: string; values: BookingSuggestions; checked: Record<string, boolean>; ocr: boolean } | null>(null);
   const [analyseMsg, setAnalyseMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -151,20 +153,20 @@ function DossierForm({
     setAnalyseMsg(null);
     setProposal(null);
     try {
-      const { suggestions, textFound } = await analyseDossierFile(brmEventId, file.id);
+      const { suggestions, textFound, ocr } = await analyseDossierFile(brmEventId, file.id);
       const keys = SUGGESTION_ORDER.filter((k) => suggestions[k]);
       if (keys.length === 0) {
         setAnalyseMsg(
           textFound
             ? "Rien de reconnu dans ce PDF. Saisis les informations à la main."
-            : "Ce PDF ne contient pas de texte (scan ou image). Saisis les informations à la main.",
+            : "Aucun texte lisible dans ce document. Saisis les informations à la main.",
         );
         return;
       }
       // Par défaut on coche les champs vides ; ceux déjà remplis ne sont écrasés que si tu le décides.
       const checked: Record<string, boolean> = {};
       for (const k of keys) checked[k] = !String(f[k] ?? "").trim();
-      setProposal({ fileName: file.fileName, values: suggestions, checked });
+      setProposal({ fileName: file.fileName, values: suggestions, checked, ocr });
     } catch (err) {
       setAnalyseMsg(analyseErrorMessage(err));
     }
@@ -361,6 +363,11 @@ function DossierForm({
           {proposal && (
             <div className="panel" role="group" aria-label="Informations trouvées dans le PDF" style={{ marginTop: 8 }}>
               <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Trouvé dans « {proposal.fileName} »</div>
+              {proposal.ocr && (
+                <p className="hint" style={{ marginTop: 0 }}>
+                  Document lu par reconnaissance de caractères : vérifie bien chaque valeur (un 0 peut passer pour un O).
+                </p>
+              )}
               {SUGGESTION_ORDER.filter((k) => proposal.values[k]).map((k) => (
                 <label key={k} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 6 }}>
                   <input
@@ -469,7 +476,7 @@ function Pieces({
             <a href={dossierFileUrl(brmEventId, file.id)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", wordBreak: "break-all" }}>
               {file.fileName}
             </a>
-            {onAnalyse && file.fileMimeType === "application/pdf" && (
+            {onAnalyse && ["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(file.fileMimeType) && (
               <button
                 type="button"
                 className="ghost"
@@ -483,7 +490,7 @@ function Pieces({
                   }
                 }}
               >
-                Pré-remplir depuis ce PDF
+                Pré-remplir depuis ce document
               </button>
             )}
             <button type="button" className="ghost" onClick={() => handleRemove(file)} disabled={busy} aria-label={`Supprimer ${file.fileName}`}>

@@ -114,7 +114,7 @@ export interface BookingSuggestions {
 }
 
 export function analyseDossierFile(brmEventId: string, fileId: string) {
-  return request<{ suggestions: BookingSuggestions; textFound: boolean }>(
+  return request<{ suggestions: BookingSuggestions; textFound: boolean; ocr: boolean }>(
     `/brm/${brmEventId}/dossier/files/${fileId}/analyse`,
     { method: "POST" },
   );

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { extractPdfText, parseBooking, parseDate, PdfTextError } from "../src/lib/bookingExtract.js";
+import { extractPdfText, ocrBuffer, parseBooking, parseDate, PdfTextError } from "../src/lib/bookingExtract.js";
 
 describe("parseDate", () => {
   it("lit les formats courants", () => {
@@ -53,4 +53,43 @@ describe("extractPdfText", () => {
   it("signale un PDF illisible", async () => {
     await expect(extractPdfText(Buffer.from("pas un pdf"))).rejects.toBeInstanceOf(PdfTextError);
   });
+});
+
+const hasOcr = (() => {
+  try {
+    execFileSync("tesseract", ["--version"], { stdio: "pipe" });
+    execFileSync("pdftoppm", ["-v"], { stdio: "pipe" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.skipIf(!hasOcr)("OCR", () => {
+  const LINES = ["Confirmation de réservation", "Numéro de confirmation : 4829173650", "Arrivée : 9 avril 2027", "Départ : 11/04/2027"];
+  function makePng(dir: string): string {
+    const png = path.join(dir, "capture.png");
+    execFileSync("python3", ["-c", `
+from PIL import Image, ImageDraw, ImageFont
+import sys
+im = Image.new("RGB", (1100, 320), "white"); d = ImageDraw.Draw(im)
+f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 34)
+for i, l in enumerate(${JSON.stringify(LINES)}): d.text((30, 20 + i * 70), l, fill="black", font=f)
+im.save(sys.argv[1])`, png], { stdio: "pipe" });
+    return png;
+  }
+  it("lit une capture d'écran", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "ocrt-"));
+    const r = parseBooking(await ocrBuffer(readFileSync(makePng(dir)), "image", "png"));
+    expect(r).toMatchObject({ hebergementRef: "4829173650", hebergementArrivee: "2027-04-09", hebergementDepart: "2027-04-11" });
+  }, 90000);
+  it("lit un PDF scanné (image sans texte)", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "ocrt-"));
+    const png = makePng(dir);
+    const pdf = path.join(dir, "scan.pdf");
+    execFileSync("python3", ["-c", "from PIL import Image; import sys; Image.open(sys.argv[1]).save(sys.argv[2], 'PDF')", png, pdf], { stdio: "pipe" });
+    const buf = readFileSync(pdf);
+    expect((await extractPdfText(buf)).trim().length).toBeLessThan(40);
+    expect(parseBooking(await ocrBuffer(buf, "pdf"))).toMatchObject({ hebergementRef: "4829173650", hebergementArrivee: "2027-04-09" });
+  }, 90000);
 });

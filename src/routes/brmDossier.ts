@@ -5,7 +5,7 @@ import { getSessionUser } from "../lib/session.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { GeocodeError, searchPlaces } from "../lib/geocode.js";
-import { extractPdfText, parseBooking, PdfTextError } from "../lib/bookingExtract.js";
+import { extractPdfText, ocrBuffer, OcrUnavailableError, parseBooking, PdfTextError } from "../lib/bookingExtract.js";
 
 // « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
 // Toutes les routes exigent la session ET que le BRM appartienne à la personne connectée :
@@ -339,7 +339,9 @@ export async function brmDossierRoutes(app: FastifyInstance) {
 
     const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
     if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
-    if (f.fileMimeType !== "application/pdf") return reply.code(400).send({ error: "not_a_pdf" });
+    const imageExt: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+    const isPdf = f.fileMimeType === "application/pdf";
+    if (!isPdf && !imageExt[f.fileMimeType]) return reply.code(400).send({ error: "unsupported_type" }); // HEIC non lu
 
     const limited = checkRateLimit(`dossier-analyse:${user.id}`, 20, 10 * 60 * 1000);
     if (!limited.allowed) {
@@ -351,10 +353,17 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     if (!content) return reply.code(404).send({ error: "not_found" });
 
     try {
-      const text = await extractPdfText(content);
+      let text = isPdf ? await extractPdfText(content) : "";
+      let ocr = false;
+      // PDF sans texte (scan) ou capture d'écran : on passe par la reconnaissance de caractères.
+      if (text.trim().length < 40) {
+        text = await ocrBuffer(content, isPdf ? "pdf" : "image", imageExt[f.fileMimeType]);
+        ocr = true;
+      }
       reply.header("cache-control", "private, no-store");
-      return reply.send({ suggestions: parseBooking(text), textFound: text.trim().length > 0 });
+      return reply.send({ suggestions: parseBooking(text), textFound: text.trim().length > 0, ocr });
     } catch (e) {
+      if (e instanceof OcrUnavailableError) return reply.code(501).send({ error: "ocr_unavailable" });
       if (e instanceof PdfTextError) return reply.code(422).send({ error: "pdf_unreadable" });
       throw e;
     }

@@ -245,7 +245,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     }
   });
 
-  it("pré-remplissage : lit un PDF de confirmation, ne l'enregistre pas, refuse une image et un autre compte", async () => {
+  it("pré-remplissage : lit un PDF de confirmation, ne l'enregistre pas, refuse une fausse image et un autre compte", async () => {
     const owner = await registerAndLogin(server, `dossier-pdf-${Date.now()}@example.com`);
     const other = await registerAndLogin(server, `dossier-pdf2-${Date.now()}@example.com`);
     const id = await createBrm(owner);
@@ -261,7 +261,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
 
     expect((await server.inject({ method: "POST", url: url(pdfId) })).statusCode).toBe(401);
     expect((await server.inject({ method: "POST", url: url(pdfId), headers: { cookie: other } })).statusCode).toBe(404);
-    expect((await server.inject({ method: "POST", url: url(pngId), headers: { cookie: owner } })).statusCode).toBe(400);
+    expect([422, 501]).toContain((await server.inject({ method: "POST", url: url(pngId), headers: { cookie: owner } })).statusCode); // fausse image : illisible
     const res = await server.inject({ method: "POST", url: url(pdfId), headers: { cookie: owner } });
     expect([200, 422]).toContain(res.statusCode); // le PDF de test est trop minimal pour garantir un texte
     const d = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie: owner } });
