@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
-import { dossierFileUrl, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
+import { dossierFileUrl, searchHebergement, type PlaceSuggestion, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
 import { ApiError } from "../api/auth";
 
 const STATUTS: { value: DossierStatut; label: string }[] = [
@@ -33,6 +33,14 @@ function uploadErrorMessage(e: unknown): string {
     if (e.message === "too_many_files") return "Trop de pièces dans ce dossier (20 maximum).";
   }
   return "Échec de l'envoi du fichier.";
+}
+
+function searchErrorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === "rate_limited") return "Trop de recherches d'affilée, réessaie dans quelques minutes.";
+    if (e.code === "invalid_query") return "Saisis au moins 3 caractères pour le nom de l'hébergement.";
+  }
+  return "Recherche indisponible pour le moment — saisis l'adresse à la main.";
 }
 
 function saveErrorMessage(e: unknown): string {
@@ -109,16 +117,44 @@ function DossierForm({
     hebergementAnnulation: initial?.hebergementAnnulation ?? "",
     hebergementNotes: initial?.hebergementNotes ?? "",
   });
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(
+    initial?.hebergementLat != null && initial?.hebergementLon != null ? { lat: initial.hebergementLat, lon: initial.hebergementLon } : null,
+  );
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchMsg, setSearchMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
+
+  async function handleSearch() {
+    setSearching(true);
+    setSearchMsg(null);
+    setSuggestions(null);
+    try {
+      const found = await searchHebergement(brmEventId, f.hebergementNom.trim());
+      setSuggestions(found);
+      if (found.length === 0) setSearchMsg("Aucun résultat — saisis l'adresse à la main.");
+    } catch (err) {
+      setSearchMsg(searchErrorMessage(err));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function pick(s: PlaceSuggestion) {
+    setF((prev) => ({ ...prev, hebergementAdresse: s.adresse }));
+    setCoords({ lat: s.lat, lon: s.lon });
+    setSuggestions(null);
+    setSearchMsg("Adresse renseignée. Vérifie-la avant d'enregistrer.");
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setMessage(null);
     try {
-      await onSave(f);
+      await onSave({ ...f, hebergementLat: coords?.lat ?? null, hebergementLon: coords?.lon ?? null });
       setMessage({ ok: true, text: "Dossier enregistré." });
     } catch (err) {
       setMessage({ ok: false, text: saveErrorMessage(err) });
@@ -172,10 +208,57 @@ function DossierForm({
             Nom de l'hébergement
             <input type="text" maxLength={120} value={f.hebergementNom} onChange={set("hebergementNom")} style={inputStyle} />
           </label>
+          <div style={{ marginBottom: 10 }}>
+            <button type="button" className="ghost" onClick={handleSearch} disabled={searching || f.hebergementNom.trim().length < 3}>
+              {searching ? "Recherche…" : "Trouver l'adresse"}
+            </button>
+            <span className="hint" style={{ marginLeft: 10 }}>
+              Cherche près du lieu du BRM (OpenStreetMap).
+            </span>
+            {searchMsg && (
+              <p role="status" className="hint" style={{ marginTop: 6 }}>
+                {searchMsg}
+              </p>
+            )}
+            {suggestions && suggestions.length > 0 && (
+              <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }} aria-label="Adresses trouvées">
+                {suggestions.map((s) => (
+                  <li key={`${s.lat},${s.lon},${s.adresse}`} style={{ marginBottom: 6 }}>
+                    <button type="button" className="ghost" onClick={() => pick(s)} style={{ width: "100%", textAlign: "left" }}>
+                      <strong>{s.adresse}</strong>
+                      <span className="hint" style={{ display: "block" }}>
+                        {s.label}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <label style={labelStyle}>
             Adresse
-            <input type="text" maxLength={300} value={f.hebergementAdresse} onChange={set("hebergementAdresse")} style={inputStyle} />
+            <input
+              type="text"
+              maxLength={300}
+              value={f.hebergementAdresse}
+              onChange={(e) => {
+                set("hebergementAdresse")(e);
+                setCoords(null); // adresse modifiée à la main : les anciennes coordonnées ne correspondent plus
+              }}
+              style={inputStyle}
+            />
           </label>
+          {coords && (
+            <p className="hint" style={{ marginTop: -4 }}>
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lon}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+                Itinéraire
+              </a>
+              {" · "}
+              <a href={`https://www.openstreetmap.org/?mlat=${coords.lat}&mlon=${coords.lon}#map=17/${coords.lat}/${coords.lon}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+                Voir sur la carte
+              </a>
+            </p>
+          )}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <label style={{ ...labelStyle, flex: 1, minWidth: 150 }}>
               Arrivée

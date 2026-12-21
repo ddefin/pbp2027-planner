@@ -20,6 +20,8 @@ export interface Dossier {
   inscriptionNotes: string | null;
   hebergementNom: string | null;
   hebergementAdresse: string | null;
+  hebergementLat: number | null;
+  hebergementLon: number | null;
   hebergementArrivee: string | null;
   hebergementDepart: string | null;
   hebergementLien: string | null;
@@ -38,6 +40,8 @@ export interface DossierInput {
   inscriptionNotes?: string;
   hebergementNom?: string;
   hebergementAdresse?: string;
+  hebergementLat?: number | null;
+  hebergementLon?: number | null;
   hebergementArrivee?: string;
   hebergementDepart?: string;
   hebergementLien?: string;
@@ -85,4 +89,17 @@ export function deleteDossierFile(brmEventId: string, fileId: string) {
 
 export function dossierFileUrl(brmEventId: string, fileId: string) {
   return `/api/brm/${brmEventId}/dossier/files/${fileId}`;
+}
+
+export interface PlaceSuggestion {
+  label: string;
+  adresse: string;
+  lat: number;
+  lon: number;
+}
+
+export function searchHebergement(brmEventId: string, q: string) {
+  return request<{ resultats: PlaceSuggestion[] }>(
+    `/brm/${brmEventId}/dossier/hebergement/recherche?q=${encodeURIComponent(q)}`,
+  ).then((r) => r.resultats);
 }

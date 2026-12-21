@@ -670,6 +670,8 @@ model BrmDossier {
   inscriptionNotes   String?
   hebergementNom     String?
   hebergementAdresse String?
+  hebergementLat     Float?
+  hebergementLon     Float?
   hebergementArrivee DateTime?
   hebergementDepart  DateTime?
   hebergementLien    String?

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -208,5 +208,40 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     expect((await server.inject({ method: "DELETE", url: `/api/brm/${id}`, headers: { cookie } })).statusCode).toBe(204);
     expect(existsSync(onDisk)).toBe(false);
     expect(await prisma.brmDossier.findUnique({ where: { brmEventId: id } })).toBeNull();
+  });
+
+  it("recherche d'adresse : propositions, coordonnées enregistrées par paire, accès réservé au propriétaire", async () => {
+    process.env.GEOCODE_MIN_GAP_MS = "0";
+    const owner = await registerAndLogin(server, `dossier-geo-${Date.now()}@example.com`);
+    const other = await registerAndLogin(server, `dossier-geo2-${Date.now()}@example.com`);
+    const id = await createBrm(owner);
+    const url = `/api/brm/${id}/dossier/hebergement/recherche`;
+
+    const item = { display_name: "Hôtel du Parc, Rambouillet", lat: "48.6431", lon: "1.8312", address: { road: "Rue de la Gare", house_number: "12", postcode: "78120", town: "Rambouillet" } };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify([item]), { status: 200 }))));
+    try {
+      expect((await server.inject({ method: "GET", url: `${url}?q=Hotel+du+Parc` })).statusCode).toBe(401);
+      expect((await server.inject({ method: "GET", url: `${url}?q=Hotel+du+Parc`, headers: { cookie: other } })).statusCode).toBe(404);
+      expect((await server.inject({ method: "GET", url: `${url}?q=ab`, headers: { cookie: owner } })).statusCode).toBe(400);
+
+      const res = await server.inject({ method: "GET", url: `${url}?q=Hotel+du+Parc`, headers: { cookie: owner } });
+      expect(res.statusCode).toBe(200);
+      const [r] = res.json().resultats;
+      expect(r).toMatchObject({ adresse: "12 Rue de la Gare, 78120 Rambouillet", lat: 48.6431, lon: 1.8312 });
+
+      const put = (payload: object) => server.inject({ method: "PUT", url: `/api/brm/${id}/dossier`, headers: { cookie: owner }, payload });
+      const saved = await put({ hebergementAdresse: r.adresse, hebergementLat: r.lat, hebergementLon: r.lon });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().dossier).toMatchObject({ hebergementLat: 48.6431, hebergementLon: 1.8312 });
+      expect((await put({ hebergementLat: 48.6 })).statusCode).toBe(400); // latitude sans longitude
+      expect((await put({ hebergementLat: 120, hebergementLon: 1 })).statusCode).toBe(400);
+      const cleared = await put({ hebergementLat: null, hebergementLon: null });
+      expect(cleared.json().dossier).toMatchObject({ hebergementLat: null, hebergementLon: null });
+
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("", { status: 503 }))));
+      expect((await server.inject({ method: "GET", url: `${url}?q=Autre+gite`, headers: { cookie: owner } })).statusCode).toBe(502);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

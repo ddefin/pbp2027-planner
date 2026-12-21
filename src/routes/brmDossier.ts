@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { getSessionUser } from "../lib/session.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
+import { checkRateLimit } from "../lib/rateLimit.js";
+import { GeocodeError, searchPlaces } from "../lib/geocode.js";
 
 // « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
 // Toutes les routes exigent la session ET que le BRM appartienne à la personne connectée :
@@ -82,6 +84,8 @@ const dossierSchema = z.object({
   inscriptionNotes: optText(2000),
   hebergementNom: optText(120),
   hebergementAdresse: optText(300),
+  hebergementLat: z.number().min(-90).max(90).nullable().optional(),
+  hebergementLon: z.number().min(-180).max(180).nullable().optional(),
   hebergementArrivee: optDate,
   hebergementDepart: optDate,
   hebergementLien: optUrl,
@@ -113,6 +117,8 @@ function serialize(d: DossierRow) {
     inscriptionNotes: d.inscriptionNotes,
     hebergementNom: d.hebergementNom,
     hebergementAdresse: d.hebergementAdresse,
+    hebergementLat: d.hebergementLat,
+    hebergementLon: d.hebergementLon,
     hebergementArrivee: day(d.hebergementArrivee),
     hebergementDepart: day(d.hebergementDepart),
     hebergementLien: d.hebergementLien,
@@ -198,6 +204,8 @@ export async function brmDossierRoutes(app: FastifyInstance) {
       ...(p.inscriptionNotes !== undefined ? { inscriptionNotes: p.inscriptionNotes } : {}),
       ...(p.hebergementNom !== undefined ? { hebergementNom: p.hebergementNom } : {}),
       ...(p.hebergementAdresse !== undefined ? { hebergementAdresse: p.hebergementAdresse } : {}),
+      ...(p.hebergementLat !== undefined ? { hebergementLat: p.hebergementLat } : {}),
+      ...(p.hebergementLon !== undefined ? { hebergementLon: p.hebergementLon } : {}),
       ...(p.hebergementArrivee !== undefined ? { hebergementArrivee: toDate(p.hebergementArrivee) } : {}),
       ...(p.hebergementDepart !== undefined ? { hebergementDepart: toDate(p.hebergementDepart) } : {}),
       ...(p.hebergementLien !== undefined ? { hebergementLien: p.hebergementLien } : {}),
@@ -205,6 +213,11 @@ export async function brmDossierRoutes(app: FastifyInstance) {
       ...(p.hebergementAnnulation !== undefined ? { hebergementAnnulation: p.hebergementAnnulation } : {}),
       ...(p.hebergementNotes !== undefined ? { hebergementNotes: p.hebergementNotes } : {}),
     };
+
+    // Les coordonnées vont par paire : une latitude sans longitude n'a aucun sens.
+    if ((p.hebergementLat === undefined) !== (p.hebergementLon === undefined) || (p.hebergementLat === null) !== (p.hebergementLon === null)) {
+      return reply.code(400).send({ error: "invalid_coords" });
+    }
 
     const arrivee = data.hebergementArrivee;
     const depart = data.hebergementDepart;
@@ -218,6 +231,35 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const dossier = await loadDossier(brmEventId);
     reply.header("cache-control", "private, no-store");
     return reply.send({ dossier: dossier ? serialize(dossier) : null });
+  });
+
+  // Recherche d'adresse d'un hébergement à partir de son nom (OpenStreetMap). Ne part que sur
+  // clic, jamais à la frappe. N'envoie à OpenStreetMap que le texte cherché et la ville du BRM.
+  app.get("/brm/:brmEventId/dossier/hebergement/recherche", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId } = request.params as { brmEventId: string };
+    const event = await prisma.brmEvent.findUnique({ where: { id: brmEventId }, select: { id: true, userId: true, lieu: true } });
+    if (!event || event.userId !== user.id) return reply.code(404).send({ error: "not_found" });
+
+    const q = String((request.query as { q?: string }).q ?? "").trim();
+    if (q.length < 3 || q.length > 120) return reply.code(400).send({ error: "invalid_query" });
+
+    const limited = checkRateLimit(`geocode:${user.id}`, 20, 10 * 60 * 1000);
+    if (!limited.allowed) {
+      reply.header("retry-after", String(Math.ceil(limited.retryAfterMs / 1000)));
+      return reply.code(429).send({ error: "rate_limited" });
+    }
+
+    try {
+      const resultats = await searchPlaces(q, event.lieu);
+      reply.header("cache-control", "private, no-store");
+      return reply.send({ resultats });
+    } catch (e) {
+      if (e instanceof GeocodeError) return reply.code(502).send({ error: "geocode_unavailable" });
+      throw e;
+    }
   });
 
   // Ajout d'une pièce. Le type de pièce passe dans l'adresse (?kind=hebergement) : avec
