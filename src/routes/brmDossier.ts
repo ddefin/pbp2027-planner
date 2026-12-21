@@ -17,7 +17,9 @@ export const DOSSIER_STATUTS = ["a-faire", "en-cours", "inscrit", "confirme"] as
 export const FILE_KINDS = ["inscription", "hebergement", "autre"] as const;
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 Mo : un PDF de réservation ou une photo de téléphone
-const MAX_FILES_PER_DOSSIER = 20;
+const MAX_FILES_PER_DOSSIER = 30;
+// Un 1000 km demande rarement plus de 3 ou 4 nuits ; 6 laisse de la marge (repérage, veille…).
+export const MAX_HEBERGEMENTS = 6;
 
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -97,6 +99,63 @@ const dossierSchema = z.object({
   hebergementNotes: optText(2000),
 });
 
+// Un logement (nuit) du dossier. `id` obligatoire à l'enregistrement : on ne met à jour que des
+// logements existants, créés par POST …/hebergements (ce qui leur donne un identifiant tout de
+// suite, pour y joindre des pièces avant même le premier enregistrement).
+const hebergementSchema = z.object({
+  id: z.string().min(1).max(40),
+  libelle: optText(60),
+  nom: optText(120),
+  adresse: optText(300),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lon: z.number().min(-180).max(180).nullable().optional(),
+  arrivee: optDate,
+  depart: optDate,
+  lien: optUrl,
+  ref: optText(60),
+  annulation: optText(500),
+  notes: optText(2000),
+});
+const dossierPutSchema = dossierSchema.extend({
+  hebergements: z.array(hebergementSchema).max(MAX_HEBERGEMENTS).optional(),
+});
+
+// Anciens champs « hebergement* » (un seul logement) : toujours acceptés et renvoyés, ils
+// correspondent au premier logement. Une page restée ouverte sur l'ancienne version de l'appli
+// (cache hors ligne) continue donc de fonctionner.
+const LEGACY_FIELDS = {
+  hebergementNom: "nom",
+  hebergementAdresse: "adresse",
+  hebergementLat: "lat",
+  hebergementLon: "lon",
+  hebergementArrivee: "arrivee",
+  hebergementDepart: "depart",
+  hebergementLien: "lien",
+  hebergementRef: "ref",
+  hebergementAnnulation: "annulation",
+  hebergementNotes: "notes",
+} as const;
+
+type HebInput = Partial<Omit<z.infer<typeof hebergementSchema>, "id">>;
+
+const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00.000Z`));
+
+function hebergementData(h: HebInput) {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(h)) {
+    if (v === undefined) continue;
+    out[k] = k === "arrivee" || k === "depart" ? toDate(v as string | null) : v;
+  }
+  return out;
+}
+
+// Erreur de saisie d'un logement, ou null : coordonnées par paire, départ après l'arrivée.
+function hebergementError(h: HebInput): string | null {
+  if ((h.lat === undefined) !== (h.lon === undefined) || (h.lat === null) !== (h.lon === null)) return "invalid_coords";
+  if (h.arrivee && h.depart && h.depart < h.arrivee) return "invalid_dates";
+  return null;
+}
+
 type DossierRow = NonNullable<Awaited<ReturnType<typeof loadDossier>>>;
 
 // Un dossier se range sous une « clé » : l'identifiant d'un BRM perso (cuid) ou « cat-<id> »
@@ -115,7 +174,10 @@ interface Scope {
 async function loadDossier(scope: Scope) {
   return prisma.brmDossier.findUnique({
     where: scope.where,
-    include: { files: { orderBy: { createdAt: "desc" } } },
+    include: {
+      files: { orderBy: { createdAt: "desc" } },
+      hebergements: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+    },
   });
 }
 
@@ -132,7 +194,37 @@ function day(d: Date | null): string | null {
   return d ? d.toISOString().slice(0, 10) : null;
 }
 
+function serializeHebergement(h: DossierRow["hebergements"][number]) {
+  return {
+    id: h.id,
+    position: h.position,
+    libelle: h.libelle,
+    nom: h.nom,
+    adresse: h.adresse,
+    lat: h.lat,
+    lon: h.lon,
+    arrivee: day(h.arrivee),
+    depart: day(h.depart),
+    lien: h.lien,
+    ref: h.ref,
+    annulation: h.annulation,
+    notes: h.notes,
+  };
+}
+
+function serializeFile(f: { id: string; kind: string; fileName: string; fileMimeType: string; hebergementId: string | null; createdAt: Date }) {
+  return {
+    id: f.id,
+    kind: f.kind,
+    fileName: f.fileName,
+    fileMimeType: f.fileMimeType,
+    hebergementId: f.hebergementId,
+    createdAt: f.createdAt.toISOString(),
+  };
+}
+
 function serialize(d: DossierRow) {
+  const first = d.hebergements[0];
   return {
     id: d.id,
     brmEventId: d.brmEventId ?? (d.catalogEventId ? `cat-${d.catalogEventId}` : ""),
@@ -140,25 +232,29 @@ function serialize(d: DossierRow) {
     inscriptionLien: d.inscriptionLien,
     inscriptionNumero: d.inscriptionNumero,
     inscriptionNotes: d.inscriptionNotes,
-    hebergementNom: d.hebergementNom,
-    hebergementAdresse: d.hebergementAdresse,
-    hebergementLat: d.hebergementLat,
-    hebergementLon: d.hebergementLon,
-    hebergementArrivee: day(d.hebergementArrivee),
-    hebergementDepart: day(d.hebergementDepart),
-    hebergementLien: d.hebergementLien,
-    hebergementRef: d.hebergementRef,
-    hebergementAnnulation: d.hebergementAnnulation,
-    hebergementNotes: d.hebergementNotes,
-    files: d.files.map((f) => ({
-      id: f.id,
-      kind: f.kind,
-      fileName: f.fileName,
-      fileMimeType: f.fileMimeType,
-      createdAt: f.createdAt.toISOString(),
-    })),
+    hebergements: d.hebergements.map(serializeHebergement),
+    // Compatibilité : premier logement sous les anciens noms.
+    hebergementNom: first?.nom ?? null,
+    hebergementAdresse: first?.adresse ?? null,
+    hebergementLat: first?.lat ?? null,
+    hebergementLon: first?.lon ?? null,
+    hebergementArrivee: day(first?.arrivee ?? null),
+    hebergementDepart: day(first?.depart ?? null),
+    hebergementLien: first?.lien ?? null,
+    hebergementRef: first?.ref ?? null,
+    hebergementAnnulation: first?.annulation ?? null,
+    hebergementNotes: first?.notes ?? null,
+    files: d.files.map(serializeFile),
     updatedAt: d.updatedAt.toISOString(),
   };
+}
+
+// Premier logement du dossier, créé s'il n'existe pas encore (anciens champs, pièce d'hébergement
+// envoyée sans logement précis).
+async function firstHebergementId(dossierId: string): Promise<string> {
+  const h = await prisma.brmHebergement.findFirst({ where: { dossierId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true } });
+  if (h) return h.id;
+  return (await prisma.brmHebergement.create({ data: { dossierId, position: 0 }, select: { id: true } })).id;
 }
 
 // Retrouve le BRM visé ET vérifie qu'il est à la personne connectée (sinon null → 404).
@@ -210,16 +306,15 @@ export async function brmDossierRoutes(app: FastifyInstance) {
         brmEventId: true,
         catalogEventId: true,
         inscriptionStatut: true,
-        hebergementNom: true,
-        hebergementArrivee: true,
-        _count: { select: { files: true } },
+        _count: { select: { files: true, hebergements: true } },
       },
     });
     return reply.send({
       dossiers: dossiers.map((d) => ({
         brmEventId: d.brmEventId ?? (d.catalogEventId ? `cat-${d.catalogEventId}` : ""),
         inscriptionStatut: d.inscriptionStatut,
-        hasHebergement: Boolean(d.hebergementNom || d.hebergementArrivee),
+        hasHebergement: d._count.hebergements > 0,
+        hebergementCount: d._count.hebergements,
         fileCount: d._count.files,
       })),
     });
@@ -246,45 +341,104 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const scope = await resolveScope(user.id, brmEventId);
     if (!scope) return reply.code(404).send({ error: "not_found" });
 
-    const parsed = dossierSchema.safeParse(request.body);
+    const parsed = dossierPutSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_input", details: parsed.error.flatten() });
 
     const p = parsed.data;
-    const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00.000Z`));
     const data = {
       ...(p.inscriptionStatut !== undefined ? { inscriptionStatut: p.inscriptionStatut } : {}),
       ...(p.inscriptionLien !== undefined ? { inscriptionLien: p.inscriptionLien } : {}),
       ...(p.inscriptionNumero !== undefined ? { inscriptionNumero: p.inscriptionNumero } : {}),
       ...(p.inscriptionNotes !== undefined ? { inscriptionNotes: p.inscriptionNotes } : {}),
-      ...(p.hebergementNom !== undefined ? { hebergementNom: p.hebergementNom } : {}),
-      ...(p.hebergementAdresse !== undefined ? { hebergementAdresse: p.hebergementAdresse } : {}),
-      ...(p.hebergementLat !== undefined ? { hebergementLat: p.hebergementLat } : {}),
-      ...(p.hebergementLon !== undefined ? { hebergementLon: p.hebergementLon } : {}),
-      ...(p.hebergementArrivee !== undefined ? { hebergementArrivee: toDate(p.hebergementArrivee) } : {}),
-      ...(p.hebergementDepart !== undefined ? { hebergementDepart: toDate(p.hebergementDepart) } : {}),
-      ...(p.hebergementLien !== undefined ? { hebergementLien: p.hebergementLien } : {}),
-      ...(p.hebergementRef !== undefined ? { hebergementRef: p.hebergementRef } : {}),
-      ...(p.hebergementAnnulation !== undefined ? { hebergementAnnulation: p.hebergementAnnulation } : {}),
-      ...(p.hebergementNotes !== undefined ? { hebergementNotes: p.hebergementNotes } : {}),
     };
 
-    // Les coordonnées vont par paire : une latitude sans longitude n'a aucun sens.
-    if ((p.hebergementLat === undefined) !== (p.hebergementLon === undefined) || (p.hebergementLat === null) !== (p.hebergementLon === null)) {
-      return reply.code(400).send({ error: "invalid_coords" });
+    // Anciens champs → premier logement.
+    const legacy: HebInput = {};
+    for (const [from, to] of Object.entries(LEGACY_FIELDS)) {
+      const v = p[from as keyof typeof LEGACY_FIELDS];
+      if (v !== undefined) (legacy as Record<string, unknown>)[to] = v;
+    }
+    const hasLegacy = Object.keys(legacy).length > 0;
+    if (hasLegacy && p.hebergements) return reply.code(400).send({ error: "invalid_input" });
+
+    for (const h of [legacy, ...(p.hebergements ?? [])]) {
+      const err = hebergementError(h);
+      if (err) return reply.code(400).send({ error: err });
     }
 
-    const arrivee = data.hebergementArrivee;
-    const depart = data.hebergementDepart;
-    if (arrivee && depart && depart < arrivee) return reply.code(400).send({ error: "invalid_dates" });
-
-    await prisma.brmDossier.upsert({
+    const dossier = await prisma.brmDossier.upsert({
       where: scope.where,
       create: { ...scope.create, ...data },
       update: data,
+      select: { id: true },
     });
-    const dossier = await loadDossier(scope);
+
+    if (p.hebergements) {
+      const existing = await prisma.brmHebergement.findMany({ where: { dossierId: dossier.id }, select: { id: true } });
+      const known = new Set(existing.map((h) => h.id));
+      if (p.hebergements.some((h) => !known.has(h.id))) return reply.code(400).send({ error: "unknown_hebergement" });
+      // L'ordre de la liste devient l'ordre d'affichage (nuit 1, nuit 2…).
+      await prisma.$transaction(
+        p.hebergements.map(({ id, ...h }, position) =>
+          prisma.brmHebergement.update({ where: { id }, data: { ...hebergementData(h), position } }),
+        ),
+      );
+    } else if (hasLegacy) {
+      const id = await firstHebergementId(dossier.id);
+      await prisma.brmHebergement.update({ where: { id }, data: hebergementData(legacy) });
+    }
+
+    const full = await loadDossier(scope);
     reply.header("cache-control", "private, no-store");
-    return reply.send({ dossier: dossier ? serialize(dossier) : null });
+    return reply.send({ dossier: full ? serialize(full) : null });
+  });
+
+  // Ajoute un logement vide (« Nuit 2 »…) et renvoie le dossier.
+  app.post("/brm/:brmEventId/dossier/hebergements", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId } = request.params as { brmEventId: string };
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
+
+    const body = z.object({ libelle: optText(60) }).safeParse(request.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "invalid_input" });
+
+    const dossier = await prisma.brmDossier.upsert({ where: scope.where, create: scope.create, update: {}, select: { id: true } });
+    const all = await prisma.brmHebergement.findMany({ where: { dossierId: dossier.id }, select: { position: true } });
+    if (all.length >= MAX_HEBERGEMENTS) return reply.code(409).send({ error: "too_many_hebergements" });
+    const position = all.reduce((m, h) => Math.max(m, h.position + 1), 0);
+    const created = await prisma.brmHebergement.create({
+      data: { dossierId: dossier.id, position, libelle: body.data.libelle ?? null },
+      select: { id: true },
+    });
+
+    const full = await loadDossier(scope);
+    reply.header("cache-control", "private, no-store");
+    return reply.code(201).send({ hebergementId: created.id, dossier: full ? serialize(full) : null });
+  });
+
+  // Retire un logement. Ses pièces ne sont PAS supprimées : elles passent dans « Autres pièces ».
+  app.delete("/brm/:brmEventId/dossier/hebergements/:hebergementId", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId, hebergementId } = request.params as { brmEventId: string; hebergementId: string };
+    const scope = await resolveScope(user.id, brmEventId);
+    if (!scope) return reply.code(404).send({ error: "not_found" });
+
+    const h = await prisma.brmHebergement.findUnique({ where: { id: hebergementId }, include: { dossier: true } });
+    if (!h || !scope.owns(h.dossier)) return reply.code(404).send({ error: "not_found" });
+
+    await prisma.$transaction([
+      prisma.brmDossierFile.updateMany({ where: { hebergementId }, data: { kind: "autre", hebergementId: null } }),
+      prisma.brmHebergement.delete({ where: { id: hebergementId } }),
+    ]);
+
+    const full = await loadDossier(scope);
+    reply.header("cache-control", "private, no-store");
+    return reply.send({ dossier: full ? serialize(full) : null });
   });
 
   // Recherche d'adresse d'un hébergement à partir de son nom (OpenStreetMap). Ne part que sur
@@ -326,8 +480,10 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const scope = await resolveScope(user.id, brmEventId);
     if (!scope) return reply.code(404).send({ error: "not_found" });
 
-    const kindRaw = (request.query as { kind?: string }).kind ?? "autre";
+    const query = request.query as { kind?: string; hebergementId?: string };
+    const kindRaw = query.kind ?? "autre";
     if (!(FILE_KINDS as readonly string[]).includes(kindRaw)) return reply.code(400).send({ error: "invalid_kind" });
+    if (query.hebergementId !== undefined && kindRaw !== "hebergement") return reply.code(400).send({ error: "invalid_kind" });
 
     const file = await request.file({ limits: { fileSize: MAX_FILE_BYTES } });
     if (!file) return reply.code(400).send({ error: "no_file" });
@@ -347,19 +503,23 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const count = await prisma.brmDossierFile.count({ where: { dossierId: dossier.id } });
     if (count >= MAX_FILES_PER_DOSSIER) return reply.code(409).send({ error: "too_many_files" });
 
+    // Pièce d'hébergement : rattachée au logement indiqué (qui doit être de ce dossier), sinon au premier.
+    let hebergementId: string | null = null;
+    if (kindRaw === "hebergement") {
+      if (query.hebergementId) {
+        const h = await prisma.brmHebergement.findUnique({ where: { id: query.hebergementId }, select: { dossierId: true } });
+        if (!h || h.dossierId !== dossier.id) return reply.code(404).send({ error: "not_found" });
+        hebergementId = query.hebergementId;
+      } else {
+        hebergementId = await firstHebergementId(dossier.id);
+      }
+    }
+
     const filePath = await saveUploadedFile("dossiers", buffer);
     const created = await prisma.brmDossierFile.create({
-      data: { dossierId: dossier.id, kind: kindRaw, fileName: safeFileName(file.filename), fileMimeType: mimeType, filePath },
+      data: { dossierId: dossier.id, kind: kindRaw, hebergementId, fileName: safeFileName(file.filename), fileMimeType: mimeType, filePath },
     });
-    return reply.code(201).send({
-      file: {
-        id: created.id,
-        kind: created.kind,
-        fileName: created.fileName,
-        fileMimeType: created.fileMimeType,
-        createdAt: created.createdAt.toISOString(),
-      },
-    });
+    return reply.code(201).send({ file: serializeFile(created) });
   });
 
   app.get("/brm/:brmEventId/dossier/files/:fileId", async (request, reply) => {

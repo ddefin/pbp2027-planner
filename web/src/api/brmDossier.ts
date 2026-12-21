@@ -8,7 +8,42 @@ export interface DossierFile {
   kind: DossierFileKind;
   fileName: string;
   fileMimeType: string;
+  // Logement auquel se rapporte une pièce d'hébergement.
+  hebergementId: string | null;
   createdAt: string;
+}
+
+// Un logement (une nuit ou un séjour) du dossier.
+export interface Hebergement {
+  id: string;
+  position: number;
+  libelle: string | null;
+  nom: string | null;
+  adresse: string | null;
+  lat: number | null;
+  lon: number | null;
+  arrivee: string | null;
+  depart: string | null;
+  lien: string | null;
+  ref: string | null;
+  annulation: string | null;
+  notes: string | null;
+}
+
+// À l'enregistrement : chaîne vide = effacer la valeur.
+export interface HebergementInput {
+  id: string;
+  libelle?: string;
+  nom?: string;
+  adresse?: string;
+  lat?: number | null;
+  lon?: number | null;
+  arrivee?: string;
+  depart?: string;
+  lien?: string;
+  ref?: string;
+  annulation?: string;
+  notes?: string;
 }
 
 export interface Dossier {
@@ -18,6 +53,8 @@ export interface Dossier {
   inscriptionLien: string | null;
   inscriptionNumero: string | null;
   inscriptionNotes: string | null;
+  hebergements: Hebergement[];
+  // Ancien format : premier logement (gardé pour compatibilité).
   hebergementNom: string | null;
   hebergementAdresse: string | null;
   hebergementLat: number | null;
@@ -38,6 +75,7 @@ export interface DossierInput {
   inscriptionLien?: string;
   inscriptionNumero?: string;
   inscriptionNotes?: string;
+  hebergements?: HebergementInput[];
   hebergementNom?: string;
   hebergementAdresse?: string;
   hebergementLat?: number | null;
@@ -75,11 +113,24 @@ export function saveDossier(brmEventId: string, input: DossierInput) {
   );
 }
 
-export function uploadDossierFile(brmEventId: string, kind: DossierFileKind, file: File) {
+export function uploadDossierFile(brmEventId: string, kind: DossierFileKind, file: File, hebergementId?: string) {
   const form = new FormData();
   form.append("file", file);
-  return request<{ file: DossierFile }>(`/brm/${brmEventId}/dossier/files?kind=${kind}`, { method: "POST", body: form }).then(
-    (r) => r.file,
+  const q = new URLSearchParams({ kind });
+  if (hebergementId) q.set("hebergementId", hebergementId);
+  return request<{ file: DossierFile }>(`/brm/${brmEventId}/dossier/files?${q}`, { method: "POST", body: form }).then((r) => r.file);
+}
+
+export function addHebergement(brmEventId: string, libelle?: string) {
+  return request<{ hebergementId: string; dossier: Dossier }>(`/brm/${brmEventId}/dossier/hebergements`, {
+    method: "POST",
+    body: JSON.stringify(libelle ? { libelle } : {}),
+  });
+}
+
+export function deleteHebergement(brmEventId: string, hebergementId: string) {
+  return request<{ dossier: Dossier }>(`/brm/${brmEventId}/dossier/hebergements/${hebergementId}`, { method: "DELETE" }).then(
+    (r) => r.dossier,
   );
 }
 

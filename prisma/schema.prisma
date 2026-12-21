@@ -684,6 +684,9 @@ model BrmDossier {
   hebergementRef     String?
   hebergementAnnulation String?
   hebergementNotes   String?
+  // Anciennes colonnes « hébergement » (un seul logement) : conservées telles quelles ; depuis la
+  // migration 20261221190000, les logements vivent dans BrmHebergement (plusieurs nuits possibles).
+  hebergements       BrmHebergement[]
   files              BrmDossierFile[]
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
@@ -700,7 +703,35 @@ model BrmDossierFile {
   fileName     String
   fileMimeType String
   filePath     String
+  // Logement auquel la pièce se rapporte (pièces d'hébergement) ; null pour les autres.
+  hebergementId String?
+  hebergement   BrmHebergement? @relation(fields: [hebergementId], references: [id], onDelete: SetNull)
   createdAt    DateTime   @default(now())
 
   @@index([dossierId, createdAt])
+}
+
+// Un logement d'un dossier : une nuit (ou un séjour) avant ou pendant le BRM. Un 400/600/1000 km
+// en demande souvent deux ou trois : veille du départ, mi-parcours, arrivée.
+model BrmHebergement {
+  id         String           @id @default(cuid())
+  dossierId  String
+  dossier    BrmDossier       @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  position   Int              @default(0)
+  libelle    String?
+  nom        String?
+  adresse    String?
+  lat        Float?
+  lon        Float?
+  arrivee    DateTime?
+  depart     DateTime?
+  lien       String?
+  ref        String?
+  annulation String?
+  notes      String?
+  files      BrmDossierFile[]
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([dossierId, position])
 }
