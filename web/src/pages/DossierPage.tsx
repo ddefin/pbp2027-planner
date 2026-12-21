@@ -1,82 +1,40 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, BedDouble, Check, Lock, Paperclip, Plus, Ticket } from "lucide-react";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
-import { analyseDossierFile, type BookingSuggestions, dossierFileUrl, searchHebergement, type PlaceSuggestion, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
-import { ApiError } from "../api/auth";
 import { listCatalog, type CatalogEvent } from "../api/brmCatalog";
+import type { Dossier, DossierFile, DossierStatut } from "../api/brmDossier";
+import { LogementCard } from "../components/dossier/LogementCard";
+import { Pieces } from "../components/dossier/Pieces";
+import {
+  ETAPES,
+  STATUTS,
+  addDays,
+  conseilHebergement,
+  daysUntil,
+  formatLong,
+  isComplete,
+  isHttpUrl,
+  saveErrorMessage,
+  toForm,
+  toInput,
+  type LogementForm,
+} from "../components/dossier/utils";
 
-const STATUTS: { value: DossierStatut; label: string }[] = [
-  { value: "a-faire", label: "À faire" },
-  { value: "en-cours", label: "En cours" },
-  { value: "inscrit", label: "Inscrit" },
-  { value: "confirme", label: "Confirmé" },
-];
-
-const inputStyle = {
-  width: "100%",
-  boxSizing: "border-box" as const,
-  background: "var(--panel)",
-  border: "1px solid var(--line)",
-  borderRadius: 8,
-  padding: "9px 11px",
-  color: "var(--fg)",
-  fontFamily: "inherit",
-  fontSize: 16, // 16 px : évite le zoom automatique de Safari sur iPhone
-};
-
-const labelStyle = { display: "block", fontSize: 13, marginBottom: 10 } as const;
-
-function uploadErrorMessage(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.message === "file_too_large") return "Fichier trop gros (10 Mo maximum).";
-    if (e.message === "invalid_file_type") return "Format non accepté : PDF, JPEG, PNG, WebP ou HEIC uniquement.";
-    if (e.message === "too_many_files") return "Trop de pièces dans ce dossier (20 maximum).";
-  }
-  return "Échec de l'envoi du fichier.";
-}
-
-function searchErrorMessage(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === "rate_limited") return "Trop de recherches d'affilée, réessaie dans quelques minutes.";
-    if (e.code === "invalid_query") return "Saisis au moins 3 caractères pour le nom de l'hébergement.";
-  }
-  return "Recherche indisponible pour le moment — saisis l'adresse à la main.";
-}
-
-const SUGGESTION_LABELS: Record<keyof BookingSuggestions, string> = {
-  hebergementNom: "Nom",
-  hebergementAdresse: "Adresse",
-  hebergementArrivee: "Arrivée",
-  hebergementDepart: "Départ",
-  hebergementRef: "Référence",
-  hebergementAnnulation: "Annulation",
-};
-const SUGGESTION_ORDER = Object.keys(SUGGESTION_LABELS) as (keyof BookingSuggestions)[];
-
-function analyseErrorMessage(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === "rate_limited") return "Trop de lectures d'affilée, réessaie dans quelques minutes.";
-    if (e.code === "pdf_unreadable") return "Ce document n'a pas pu être lu. Saisis les informations à la main.";
-    if (e.code === "ocr_unavailable") return "La lecture des scans n'est pas installée sur le serveur. Saisis les informations à la main.";
-    if (e.code === "unsupported_type") return "Ce format d'image n'est pas lisible (HEIC). Fais une capture d'écran ou un export en JPEG/PNG.";
-  }
-  return "Lecture impossible pour le moment — saisis les informations à la main.";
-}
-
-function saveErrorMessage(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.message === "invalid_dates") return "La date de départ est avant la date d'arrivée.";
-    if (e.message === "invalid_input") return "Un champ est invalide — vérifie les liens (ils doivent commencer par https://) et les dates.";
-  }
-  return "Enregistrement impossible, réessaie.";
+interface EventInfo {
+  distance: number;
+  lieu: string;
+  date: string;
+  detail?: string;
 }
 
 export function DossierPage() {
   const { brmEventId } = useParams<{ brmEventId: string }>();
   const id = brmEventId ?? "";
-  const { dossier, files, loading, error, save, upload, remove } = useBrmDossier(id);
+  const dossierApi = useBrmDossier(id);
   const brm = useBrmEvents();
+
   // Clé « cat-<id> » : BRM du calendrier ; sinon BRM perso du tableau de bord.
   const catalogId = /^cat-([0-9a-f]{16})$/.exec(id)?.[1] ?? null;
   const [catalogEvent, setCatalogEvent] = useState<CatalogEvent | null>(null);
@@ -85,456 +43,371 @@ export function DossierPage() {
     let cancelled = false;
     listCatalog()
       .then((r) => !cancelled && setCatalogEvent(r.events.find((e) => e.id === catalogId) ?? null))
-      .catch(() => undefined); // le titre est facultatif : le dossier reste utilisable sans
+      .catch(() => undefined); // l'en-tête est facultatif : le dossier reste utilisable sans
     return () => {
       cancelled = true;
     };
   }, [catalogId]);
   const personal = catalogId ? undefined : brm.events?.find((e) => e.id === id);
-  const event = catalogEvent
-    ? { distance: catalogEvent.distance, lieu: catalogEvent.ville, date: catalogEvent.date }
+  const event: EventInfo | undefined = catalogEvent
+    ? {
+        distance: catalogEvent.distance,
+        lieu: catalogEvent.ville,
+        date: catalogEvent.date,
+        detail: [catalogEvent.club, catalogEvent.departement].filter(Boolean).join(" · "),
+      }
     : personal
       ? { distance: personal.distance, lieu: personal.lieu, date: personal.date }
       : undefined;
 
+  const { dossier, loading, error } = dossierApi;
+
   return (
-    <div className="wrap-wide">
-      <div style={{ marginBottom: 16 }}>
-        <Link to={catalogId ? "/calendrier" : "/"} className="hint" style={{ textDecoration: "underline" }}>
-          {catalogId ? "← Retour au calendrier" : "← Retour au tableau de bord"}
-        </Link>
-      </div>
+    <div className="wrap-wide dz">
+      <Link to={catalogId ? "/calendrier" : "/"} className="dz-back">
+        <ArrowLeft size={16} aria-hidden="true" />
+        {catalogId ? "Calendrier" : "Tableau de bord"}
+      </Link>
 
-      <section className="panel">
-        <h2>Mon dossier {event ? `— BRM ${event.distance} km, ${event.lieu}` : ""}</h2>
-        {event && <p className="hint" style={{ marginTop: 6 }}>{event.date.slice(0, 10)}</p>}
-        <p className="hint">
-          Privé : visible de toi seul(e). N'y mets ni numéro de carte bancaire, ni pièce d'identité, ni mot de passe.
-        </p>
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
-        {loading && <p className="hint">Chargement…</p>}
-
-        {!loading && !error && dossier !== undefined && (
-          <DossierForm key={id} brmEventId={id} initial={dossier} files={files} onSave={save} onUpload={upload} onRemove={remove} />
-        )}
-      </section>
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
+      {loading && <div className="dz-skeleton" aria-busy="true" aria-label="Chargement du dossier" />}
+      {!loading && !error && dossier !== undefined && <DossierEditor key={id} brmEventId={id} initial={dossier} event={event} api={dossierApi} />}
     </div>
   );
 }
 
-function DossierForm({
-  brmEventId,
-  initial,
-  files,
-  onSave,
-  onUpload,
-  onRemove,
-}: {
-  brmEventId: string;
-  initial: Dossier | null;
-  files: DossierFile[];
-  onSave: (input: DossierInput) => Promise<void>;
-  onUpload: (kind: DossierFileKind, file: File) => Promise<void>;
-  onRemove: (fileId: string) => Promise<void>;
-}) {
-  // Valeurs lues une seule fois : ajouter une pièce ne doit jamais écraser ce qui est en cours de saisie.
-  const [f, setF] = useState({
-    inscriptionStatut: (initial?.inscriptionStatut ?? "a-faire") as DossierStatut,
-    inscriptionLien: initial?.inscriptionLien ?? "",
-    inscriptionNumero: initial?.inscriptionNumero ?? "",
-    inscriptionNotes: initial?.inscriptionNotes ?? "",
-    hebergementNom: initial?.hebergementNom ?? "",
-    hebergementAdresse: initial?.hebergementAdresse ?? "",
-    hebergementArrivee: initial?.hebergementArrivee ?? "",
-    hebergementDepart: initial?.hebergementDepart ?? "",
-    hebergementLien: initial?.hebergementLien ?? "",
-    hebergementRef: initial?.hebergementRef ?? "",
-    hebergementAnnulation: initial?.hebergementAnnulation ?? "",
-    hebergementNotes: initial?.hebergementNotes ?? "",
-  });
-  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(
-    initial?.hebergementLat != null && initial?.hebergementLon != null ? { lat: initial.hebergementLat, lon: initial.hebergementLon } : null,
-  );
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchMsg, setSearchMsg] = useState<string | null>(null);
-  const [proposal, setProposal] = useState<{ fileName: string; values: BookingSuggestions; checked: Record<string, boolean>; ocr: boolean } | null>(null);
-  const [analyseMsg, setAnalyseMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
+type Api = ReturnType<typeof useBrmDossier>;
 
-  async function handleAnalyse(file: DossierFile) {
-    setAnalyseMsg(null);
-    setProposal(null);
-    try {
-      const { suggestions, textFound, ocr } = await analyseDossierFile(brmEventId, file.id);
-      const keys = SUGGESTION_ORDER.filter((k) => suggestions[k]);
-      if (keys.length === 0) {
-        setAnalyseMsg(
-          textFound
-            ? "Rien de reconnu dans ce PDF. Saisis les informations à la main."
-            : "Aucun texte lisible dans ce document. Saisis les informations à la main.",
-        );
-        return;
+interface Inscription {
+  statut: DossierStatut;
+  lien: string;
+  numero: string;
+  notes: string;
+}
+
+function DossierEditor({ brmEventId, initial, event, api }: { brmEventId: string; initial: Dossier | null; event?: EventInfo; api: Api }) {
+  const { files, save, upload, remove, addLogement, removeLogement } = api;
+
+  // Saisie lue une seule fois : ajouter une pièce ou un logement n'écrase jamais ce qui est en cours.
+  const start = useMemo(
+    () => ({
+      insc: {
+        statut: initial?.inscriptionStatut ?? "a-faire",
+        lien: initial?.inscriptionLien ?? "",
+        numero: initial?.inscriptionNumero ?? "",
+        notes: initial?.inscriptionNotes ?? "",
+      } as Inscription,
+      logements: (initial?.hebergements ?? []).map(toForm),
+    }),
+    [initial],
+  );
+  const [insc, setInsc] = useState<Inscription>(start.insc);
+  const [logements, setLogements] = useState<LogementForm[]>(start.logements);
+  // Dernier état connu du serveur, pour savoir s'il reste des modifications à enregistrer.
+  const [saved, setSaved] = useState(start);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(start.logements.map((l) => [l.id, !isComplete(l)])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const dirty = JSON.stringify({ insc, logements }) !== JSON.stringify({ insc: saved.insc, logements: saved.logements });
+
+  // Prévenir avant de quitter la page avec des modifications non enregistrées.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!toast?.ok) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleSave = useCallback(
+    async (e?: FormEvent) => {
+      e?.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      setToast(null);
+      try {
+        await save({
+          inscriptionStatut: insc.statut,
+          inscriptionLien: insc.lien,
+          inscriptionNumero: insc.numero,
+          inscriptionNotes: insc.notes,
+          hebergements: logements.map(toInput),
+        });
+        setSaved({ insc, logements });
+        setToast({ ok: true, text: "Dossier enregistré" });
+      } catch (err) {
+        setToast({ ok: false, text: saveErrorMessage(err) });
+      } finally {
+        setBusy(false);
       }
-      // Par défaut on coche les champs vides ; ceux déjà remplis ne sont écrasés que si tu le décides.
-      const checked: Record<string, boolean> = {};
-      for (const k of keys) checked[k] = !String(f[k] ?? "").trim();
-      setProposal({ fileName: file.fileName, values: suggestions, checked, ocr });
-    } catch (err) {
-      setAnalyseMsg(analyseErrorMessage(err));
+    },
+    [busy, insc, logements, save],
+  );
+
+  // Ctrl/Cmd + S : enregistrer.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (dirty) handleSave();
+      }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [dirty, handleSave]);
+
+  async function handleAdd(libelle?: string) {
+    setAdding(true);
+    setToast(null);
+    try {
+      const h = await addLogement(libelle);
+      const blank = toForm(h);
+      // « Veille du départ » : dates proposées d'après la date du BRM (modifiables).
+      const prefilled =
+        libelle === "Veille du départ" && event?.date ? { ...blank, arrivee: addDays(event.date, -1), depart: event.date.slice(0, 10) } : blank;
+      setLogements((prev) => [...prev, prefilled]);
+      setSaved((prev) => ({ ...prev, logements: [...prev.logements, blank] }));
+      setExpanded((prev) => ({ ...prev, [h.id]: true }));
+    } catch {
+      setToast({ ok: false, text: "Impossible d'ajouter un logement (6 au maximum)." });
+    } finally {
+      setAdding(false);
     }
   }
 
-  function applyProposal() {
-    if (!proposal) return;
-    setF((prev) => {
-      const next = { ...prev };
-      for (const k of SUGGESTION_ORDER) {
-        const v = proposal.values[k];
-        if (v && proposal.checked[k]) next[k] = v;
-      }
+  async function handleDelete(l: LogementForm, index: number) {
+    const name = l.libelle.trim() || `Logement ${index + 1}`;
+    const nb = filesOf(l.id, index).length;
+    const extra = nb ? `\n\nSes ${nb} pièce${nb > 1 ? "s" : ""} ne ser${nb > 1 ? "ont" : "a"} pas supprimée${nb > 1 ? "s" : ""} : elle${nb > 1 ? "s" : ""} passer${nb > 1 ? "ont" : "a"} dans « Autres documents ».` : "";
+    if (!confirm(`Supprimer « ${name} » ?${extra}`)) return;
+    try {
+      await removeLogement(l.id);
+      setLogements((prev) => prev.filter((x) => x.id !== l.id));
+      setSaved((prev) => ({ ...prev, logements: prev.logements.filter((x) => x.id !== l.id) }));
+    } catch {
+      setToast({ ok: false, text: "Suppression impossible, réessaie." });
+    }
+  }
+
+  function move(index: number, delta: -1 | 1) {
+    setLogements((prev) => {
+      const next = [...prev];
+      const [it] = next.splice(index, 1);
+      next.splice(index + delta, 0, it);
       return next;
     });
-    // Une adresse remplacée à la main ou par lecture du PDF n'a plus de coordonnées connues.
-    if (proposal.values.hebergementAdresse && proposal.checked.hebergementAdresse) setCoords(null);
-    setProposal(null);
-    setAnalyseMsg("Valeurs reprises dans le formulaire. Relis-les puis enregistre.");
   }
 
-  async function handleSearch() {
-    setSearching(true);
-    setSearchMsg(null);
-    setSuggestions(null);
-    try {
-      const found = await searchHebergement(brmEventId, f.hebergementNom.trim());
-      setSuggestions(found);
-      if (found.length === 0) setSearchMsg("Aucun résultat — saisis l'adresse à la main.");
-    } catch (err) {
-      setSearchMsg(searchErrorMessage(err));
-    } finally {
-      setSearching(false);
-    }
-  }
+  const patchLogement = (lid: string) => (patch: Partial<LogementForm>) =>
+    setLogements((prev) => prev.map((x) => (x.id === lid ? { ...x, ...patch } : x)));
 
-  function pick(s: PlaceSuggestion) {
-    setF((prev) => ({ ...prev, hebergementAdresse: s.adresse }));
-    setCoords({ lat: s.lat, lon: s.lon });
-    setSuggestions(null);
-    setSearchMsg("Adresse renseignée. Vérifie-la avant d'enregistrer.");
-  }
+  // Pièces d'un logement ; une ancienne pièce sans logement précis va au premier.
+  const filesOf = (lid: string, index: number): DossierFile[] =>
+    files.filter((f) => f.kind === "hebergement" && (f.hebergementId === lid || (index === 0 && !f.hebergementId)));
+  const otherFiles = files.filter((f) => f.kind === "autre" || (f.kind === "hebergement" && f.hebergementId && !logements.some((l) => l.id === f.hebergementId)));
+  const inscFiles = files.filter((f) => f.kind === "inscription");
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      await onSave({ ...f, hebergementLat: coords?.lat ?? null, hebergementLon: coords?.lon ?? null });
-      setMessage({ ok: true, text: "Dossier enregistré." });
-    } catch (err) {
-      setMessage({ ok: false, text: saveErrorMessage(err) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const filesOf = (kind: DossierFileKind) => files.filter((x) => x.kind === kind);
+  const completeCount = logements.filter(isComplete).length;
+  const statut = STATUTS.find((s) => s.value === insc.statut)!;
+  const steps = [
+    { label: "Inscription", done: insc.statut === "inscrit" || insc.statut === "confirme", detail: statut.label },
+    {
+      label: "Hébergement",
+      done: logements.length > 0 && completeCount === logements.length,
+      detail: logements.length ? `${completeCount}/${logements.length} complet${completeCount > 1 ? "s" : ""}` : "Aucun",
+    },
+    { label: "Documents", done: files.length > 0, detail: files.length ? `${files.length} pièce${files.length > 1 ? "s" : ""}` : "Aucun" },
+  ];
+  const progress = steps.filter((s) => s.done).length;
+  const j = event ? daysUntil(event.date) : null;
+  const usedEtapes = new Set(logements.map((l) => l.libelle));
 
   return (
-    <>
-      <form onSubmit={handleSubmit}>
-        <fieldset className="panel" style={{ background: "var(--bg)", border: "1px solid var(--line)" }}>
-          <legend style={{ fontWeight: 700 }}>Inscription</legend>
-          <label style={labelStyle}>
-            Statut
-            <select value={f.inscriptionStatut} onChange={set("inscriptionStatut")} style={inputStyle}>
-              {STATUTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={labelStyle}>
-            Lien d'inscription
-            <input type="url" inputMode="url" placeholder="https://…" value={f.inscriptionLien} onChange={set("inscriptionLien")} style={inputStyle} />
-          </label>
-          <label style={labelStyle}>
-            Numéro de dossard ou de confirmation
-            <input type="text" maxLength={60} value={f.inscriptionNumero} onChange={set("inscriptionNumero")} style={inputStyle} />
-          </label>
-          <label style={labelStyle}>
-            Notes
-            <textarea rows={3} maxLength={2000} value={f.inscriptionNotes} onChange={set("inscriptionNotes")} style={inputStyle} />
-          </label>
-          <Pieces
-            title="Pièces d'inscription (confirmation, reçu)"
-            kind="inscription"
-            brmEventId={brmEventId}
-            files={filesOf("inscription")}
-            onUpload={onUpload}
-            onRemove={onRemove}
-          />
-        </fieldset>
-
-        <fieldset className="panel" style={{ background: "var(--bg)", border: "1px solid var(--line)", marginTop: 14 }}>
-          <legend style={{ fontWeight: 700 }}>Hébergement</legend>
-          <label style={labelStyle}>
-            Nom de l'hébergement
-            <input type="text" maxLength={120} value={f.hebergementNom} onChange={set("hebergementNom")} style={inputStyle} />
-          </label>
-          <div style={{ marginBottom: 10 }}>
-            <button type="button" className="ghost" onClick={handleSearch} disabled={searching || f.hebergementNom.trim().length < 3}>
-              {searching ? "Recherche…" : "Trouver l'adresse"}
-            </button>
-            <span className="hint" style={{ marginLeft: 10 }}>
-              Cherche près du lieu du BRM (OpenStreetMap).
-            </span>
-            {searchMsg && (
-              <p role="status" className="hint" style={{ marginTop: 6 }}>
-                {searchMsg}
-              </p>
+    <form onSubmit={handleSave} className="dz-form">
+      <header className="dz-hero">
+        <div className="dz-hero-main">
+          <div className="dz-eyebrow">Mon dossier</div>
+          <h1 className="dz-title">
+            {event ? event.lieu : "BRM"}
+            {event && (
+              <span className={`gb-dist gb-dist-${event.distance}`}>
+                {event.distance}
+                <small>km</small>
+              </span>
             )}
-            {suggestions && suggestions.length > 0 && (
-              <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }} aria-label="Adresses trouvées">
-                {suggestions.map((s) => (
-                  <li key={`${s.lat},${s.lon},${s.adresse}`} style={{ marginBottom: 6 }}>
-                    <button type="button" className="ghost" onClick={() => pick(s)} style={{ width: "100%", textAlign: "left" }}>
-                      <strong>{s.adresse}</strong>
-                      <span className="hint" style={{ display: "block" }}>
-                        {s.label}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <label style={labelStyle}>
-            Adresse
-            <input
-              type="text"
-              maxLength={300}
-              value={f.hebergementAdresse}
-              onChange={(e) => {
-                set("hebergementAdresse")(e);
-                setCoords(null); // adresse modifiée à la main : les anciennes coordonnées ne correspondent plus
-              }}
-              style={inputStyle}
-            />
-          </label>
-          {coords && (
-            <p className="hint" style={{ marginTop: -4 }}>
-              <a href={`https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lon}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                Itinéraire
-              </a>
-              {" · "}
-              <a href={`https://www.openstreetmap.org/?mlat=${coords.lat}&mlon=${coords.lon}#map=17/${coords.lat}/${coords.lon}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                Voir sur la carte
-              </a>
+          </h1>
+          {event && (
+            <p className="dz-meta">
+              <span className="dz-date">{formatLong(event.date)}</span>
+              {j !== null && j >= 0 && <span className="dz-j">J-{j}</span>}
+              {event.detail && <span className="dz-muted">{event.detail}</span>}
             </p>
           )}
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <label style={{ ...labelStyle, flex: 1, minWidth: 150 }}>
-              Arrivée
-              <input type="date" value={f.hebergementArrivee} onChange={set("hebergementArrivee")} style={inputStyle} />
-            </label>
-            <label style={{ ...labelStyle, flex: 1, minWidth: 150 }}>
-              Départ
-              <input type="date" value={f.hebergementDepart} onChange={set("hebergementDepart")} style={inputStyle} />
-            </label>
-          </div>
-          <label style={labelStyle}>
-            Lien de la réservation
-            <input type="url" inputMode="url" placeholder="https://…" value={f.hebergementLien} onChange={set("hebergementLien")} style={inputStyle} />
-          </label>
-          <label style={labelStyle}>
-            Numéro de réservation
-            <input type="text" maxLength={60} value={f.hebergementRef} onChange={set("hebergementRef")} style={inputStyle} />
-          </label>
-          <label style={labelStyle}>
-            Conditions d'annulation
-            <input type="text" maxLength={500} value={f.hebergementAnnulation} onChange={set("hebergementAnnulation")} style={inputStyle} />
-          </label>
-          <label style={labelStyle}>
-            Notes (arrivée tardive, code d'accès, contact…)
-            <textarea rows={3} maxLength={2000} value={f.hebergementNotes} onChange={set("hebergementNotes")} style={inputStyle} />
-          </label>
-          <Pieces
-            title="Pièces de réservation (confirmation PDF, capture)"
-            kind="hebergement"
-            brmEventId={brmEventId}
-            files={filesOf("hebergement")}
-            onUpload={onUpload}
-            onRemove={onRemove}
-            onAnalyse={handleAnalyse}
-          />
-          {analyseMsg && (
-            <p role="status" className="hint">
-              {analyseMsg}
-            </p>
-          )}
-          {proposal && (
-            <div className="panel" role="group" aria-label="Informations trouvées dans le PDF" style={{ marginTop: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Trouvé dans « {proposal.fileName} »</div>
-              {proposal.ocr && (
-                <p className="hint" style={{ marginTop: 0 }}>
-                  Document lu par reconnaissance de caractères : vérifie bien chaque valeur (un 0 peut passer pour un O).
-                </p>
-              )}
-              {SUGGESTION_ORDER.filter((k) => proposal.values[k]).map((k) => (
-                <label key={k} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={!!proposal.checked[k]}
-                    onChange={(e) => setProposal({ ...proposal, checked: { ...proposal.checked, [k]: e.target.checked } })}
-                    style={{ marginTop: 4 }}
-                  />
-                  <span>
-                    <strong>{SUGGESTION_LABELS[k]}</strong> : {proposal.values[k]}
-                    {String(f[k] ?? "").trim() && String(f[k]) !== proposal.values[k] && (
-                      <span className="hint" style={{ display: "block" }}>
-                        Remplacerait : {String(f[k])}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              ))}
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button type="button" className="primary" onClick={applyProposal} style={{ width: "auto", padding: "8px 16px" }}>
-                  Reprendre dans le formulaire
-                </button>
-                <button type="button" className="ghost" onClick={() => setProposal(null)}>
-                  Ignorer
-                </button>
-              </div>
-            </div>
-          )}
-        </fieldset>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
-          <button className="primary" type="submit" disabled={busy} style={{ width: "auto", padding: "10px 20px" }}>
-            {busy ? "Enregistrement…" : "Enregistrer le dossier"}
-          </button>
-          {message && (
-            <span role={message.ok ? "status" : "alert"} className="hint" style={message.ok ? undefined : { color: "var(--bad, #c0392b)" }}>
-              {message.text}
-            </span>
-          )}
+          <p className="dz-private">
+            <Lock size={13} aria-hidden="true" />
+            Privé — visible de toi seul. Ni carte bancaire, ni pièce d'identité, ni mot de passe.
+          </p>
         </div>
-      </form>
+        <ol className="dz-steps" aria-label={`Avancement : ${progress} sur 3`}>
+          {steps.map((s) => (
+            <li key={s.label} className={s.done ? "is-done" : ""}>
+              <span className="dz-step-dot" aria-hidden="true">
+                {s.done && <Check size={13} strokeWidth={3} />}
+              </span>
+              <span className="dz-step-label">{s.label}</span>
+              <span className="dz-step-detail">{s.detail}</span>
+            </li>
+          ))}
+        </ol>
+      </header>
 
-      <div className="panel" style={{ background: "var(--bg)", marginTop: 14 }}>
-        <Pieces title="Autres pièces" kind="autre" brmEventId={brmEventId} files={filesOf("autre")} onUpload={onUpload} onRemove={onRemove} />
-      </div>
-    </>
-  );
-}
-
-function Pieces({
-  title,
-  kind,
-  brmEventId,
-  files,
-  onUpload,
-  onRemove,
-  onAnalyse,
-}: {
-  title: string;
-  kind: DossierFileKind;
-  brmEventId: string;
-  files: DossierFile[];
-  onUpload: (kind: DossierFileKind, file: File) => Promise<void>;
-  onRemove: (fileId: string) => Promise<void>;
-  onAnalyse?: (file: DossierFile) => Promise<void>;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  async function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const list = Array.from(e.target.files ?? []);
-    if (list.length === 0) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      for (const file of list) await onUpload(kind, file);
-    } catch (err) {
-      setMessage(uploadErrorMessage(err));
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
-
-  async function handleRemove(file: DossierFile) {
-    if (!confirm(`Supprimer « ${file.fileName} » ? Cette action est définitive.`)) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      await onRemove(file.id);
-    } catch {
-      setMessage("Suppression impossible, réessaie.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div style={{ marginTop: 6 }}>
-      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{title}</div>
-      {files.length === 0 && <p className="hint">Aucune pièce.</p>}
-      <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px" }}>
-        {files.map((file) => (
-          <li key={file.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "4px 0", flexWrap: "wrap" }}>
-            <a href={dossierFileUrl(brmEventId, file.id)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", wordBreak: "break-all" }}>
-              {file.fileName}
-            </a>
-            {onAnalyse && ["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(file.fileMimeType) && (
-              <button
-                type="button"
-                className="ghost"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await onAnalyse(file);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Pré-remplir depuis ce document
-              </button>
-            )}
-            <button type="button" className="ghost" onClick={() => handleRemove(file)} disabled={busy} aria-label={`Supprimer ${file.fileName}`}>
-              Retirer
+      {/* Inscription */}
+      <section className="dz-card" aria-labelledby="dz-insc">
+        <div className="dz-card-head">
+          <span className="dz-card-icon">
+            <Ticket size={18} aria-hidden="true" />
+          </span>
+          <h2 id="dz-insc">Inscription</h2>
+        </div>
+        <div className="dz-segment" role="radiogroup" aria-label="Statut de l'inscription">
+          {STATUTS.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              role="radio"
+              aria-checked={insc.statut === s.value}
+              className={`dz-seg tone-${s.tone}${insc.statut === s.value ? " is-on" : ""}`}
+              onClick={() => setInsc({ ...insc, statut: s.value })}
+            >
+              {s.label}
             </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="ghost" onClick={() => inputRef.current?.click()} disabled={busy}>
-        {busy ? "Envoi…" : "Ajouter une pièce"}
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"
-        hidden
-        onChange={handleChange}
-        aria-label={`Ajouter une pièce : ${title}`}
-      />
-      {message && (
-        <p role="alert" className="hint" style={{ color: "var(--bad, #c0392b)" }}>
-          {message}
-        </p>
-      )}
-    </div>
+          ))}
+        </div>
+        <div className="dz-grid">
+          <div className="dz-field">
+            <label htmlFor="dz-insc-lien">Lien d'inscription</label>
+            <input id="dz-insc-lien" type="url" inputMode="url" placeholder="https://…" value={insc.lien} onChange={(e) => setInsc({ ...insc, lien: e.target.value })} />
+            {isHttpUrl(insc.lien) && (
+              <span className="dz-links">
+                <a href={insc.lien.trim()} target="_blank" rel="noopener noreferrer">
+                  Ouvrir la page d'inscription ↗
+                </a>
+              </span>
+            )}
+          </div>
+          <div className="dz-field">
+            <label htmlFor="dz-insc-num">N° de dossard ou de confirmation</label>
+            <input id="dz-insc-num" type="text" maxLength={60} value={insc.numero} onChange={(e) => setInsc({ ...insc, numero: e.target.value })} />
+          </div>
+        </div>
+        <div className="dz-field">
+          <label htmlFor="dz-insc-notes">Notes</label>
+          <textarea id="dz-insc-notes" rows={2} maxLength={2000} placeholder="Paiement, carte de route à retirer, horaires…" value={insc.notes} onChange={(e) => setInsc({ ...insc, notes: e.target.value })} />
+        </div>
+        <div className="dz-field">
+          <span className="dz-label">Confirmation et reçu</span>
+          <Pieces brmEventId={brmEventId} files={inscFiles} label="Ajouter la confirmation d'inscription" onUpload={(f) => upload("inscription", f)} onRemove={remove} />
+        </div>
+      </section>
+
+      {/* Hébergements */}
+      <section className="dz-card" aria-labelledby="dz-heb">
+        <div className="dz-card-head">
+          <span className="dz-card-icon">
+            <BedDouble size={18} aria-hidden="true" />
+          </span>
+          <h2 id="dz-heb">Hébergements</h2>
+          {logements.length > 0 && <span className="dz-count">{logements.length}</span>}
+        </div>
+        <p className="dz-help">{conseilHebergement(event?.distance)}</p>
+
+        {logements.length === 0 && <div className="dz-empty">Aucun hébergement pour l'instant.</div>}
+
+        <div className="dz-lodgings">
+          {logements.map((l, i) => (
+            <LogementCard
+              key={l.id}
+              index={i}
+              count={logements.length}
+              value={l}
+              expanded={!!expanded[l.id]}
+              brmEventId={brmEventId}
+              files={filesOf(l.id, i)}
+              onChange={patchLogement(l.id)}
+              onToggle={() => setExpanded((p) => ({ ...p, [l.id]: !p[l.id] }))}
+              onMove={(d) => move(i, d)}
+              onDelete={() => handleDelete(l, i)}
+              onUpload={(f) => upload("hebergement", f, l.id)}
+              onRemoveFile={remove}
+            />
+          ))}
+        </div>
+
+        {logements.length < 6 && (
+          <div className="dz-add">
+            <span className="dz-add-label">
+              <Plus size={16} aria-hidden="true" /> Ajouter un logement
+            </span>
+            <div className="dz-chips">
+              {ETAPES.filter((e) => !usedEtapes.has(e)).map((e) => (
+                <button key={e} type="button" className="dz-chip" disabled={adding} onClick={() => handleAdd(e)}>
+                  {e}
+                </button>
+              ))}
+              <button type="button" className="dz-chip" disabled={adding} onClick={() => handleAdd()}>
+                Autre étape
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Autres documents */}
+      <section className="dz-card" aria-labelledby="dz-autres">
+        <div className="dz-card-head">
+          <span className="dz-card-icon">
+            <Paperclip size={18} aria-hidden="true" />
+          </span>
+          <h2 id="dz-autres">Autres documents</h2>
+        </div>
+        <p className="dz-help">Billets de train, certificat médical, licence, assurance…</p>
+        <Pieces brmEventId={brmEventId} files={otherFiles} label="Ajouter un document" onUpload={(f) => upload("autre", f)} onRemove={remove} />
+      </section>
+
+      <div className={`dz-savebar${dirty ? " is-dirty" : ""}${dirty || toast ? " is-floating" : ""}`}>
+        <span className="dz-savebar-state" role={toast && !toast.ok ? "alert" : "status"}>
+          {toast ? (
+            <span className={toast.ok ? "is-ok" : "is-bad"}>
+              {toast.ok && <Check size={15} strokeWidth={3} aria-hidden="true" />} {toast.text}
+            </span>
+          ) : dirty ? (
+            "Modifications non enregistrées"
+          ) : (
+            <span className="is-ok">
+              <Check size={15} strokeWidth={3} aria-hidden="true" /> Tout est enregistré
+            </span>
+          )}
+        </span>
+        <button type="submit" className="dz-btn is-primary" disabled={busy || !dirty}>
+          {busy ? "Enregistrement…" : "Enregistrer"}
+        </button>
+      </div>
+    </form>
   );
 }

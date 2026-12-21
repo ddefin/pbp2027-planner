@@ -121,7 +121,7 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     });
 
     const summary = await server.inject({ method: "GET", url: "/api/brm/dossiers/summary", headers: { cookie } });
-    expect(summary.json().dossiers).toEqual([{ brmEventId: id, inscriptionStatut: "inscrit", hasHebergement: true, fileCount: 0 }]);
+    expect(summary.json().dossiers).toEqual([{ brmEventId: id, inscriptionStatut: "inscrit", hasHebergement: true, hebergementCount: 1, fileCount: 0 }]);
   });
 
   it("refuse un lien non http(s), une date fausse, un départ avant l'arrivée et un statut inconnu", async () => {
@@ -317,5 +317,70 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     expect(sum.json().dossiers.map((d: { brmEventId: string }) => d.brmEventId)).toContain(key);
     await server.inject({ method: "DELETE", url: `/api/brm/catalog/${catId}/participation`, headers: { cookie: owner } });
     expect((await server.inject({ method: "GET", url, headers: { cookie: owner } })).statusCode).toBe(200);
+  });
+
+  it("plusieurs logements : ajout, enregistrement, pièces rattachées, suppression sans perte, ancien format", async () => {
+    const owner = await account(server, "moi");
+    const other = await account(server, "autre");
+    const id = await createBrm(owner);
+    const base = `/api/brm/${id}/dossier`;
+    const add = (cookie: string, libelle?: string) =>
+      server.inject({ method: "POST", url: `${base}/hebergements`, headers: { cookie }, payload: libelle ? { libelle } : {} });
+
+    const r1 = await add(owner, "Veille du départ");
+    expect(r1.statusCode).toBe(201);
+    const h1 = r1.json().hebergementId as string;
+    const r2 = await add(owner, "Mi-parcours");
+    const h2 = r2.json().hebergementId as string;
+    expect(r2.json().dossier.hebergements.map((h: { id: string }) => h.id)).toEqual([h1, h2]);
+    expect((await add(other)).statusCode).toBe(404); // pas son BRM
+
+    const put = (payload: object) => server.inject({ method: "PUT", url: base, headers: { cookie: owner }, payload });
+    const saved = await put({
+      hebergements: [
+        { id: h1, libelle: "Veille du départ", nom: "Hôtel de la Gare", arrivee: "2027-04-09", depart: "2027-04-10" },
+        { id: h2, libelle: "Mi-parcours", nom: "Gîte des Tilleuls", adresse: "1 rue des Tilleuls, 61400 Mortagne", lat: 48.52, lon: 0.55, arrivee: "2027-04-10", depart: "2027-04-11" },
+      ],
+    });
+    expect(saved.statusCode).toBe(200);
+    const d = saved.json().dossier;
+    expect(d.hebergements).toHaveLength(2);
+    expect(d.hebergements[1]).toMatchObject({ id: h2, nom: "Gîte des Tilleuls", lat: 48.52, arrivee: "2027-04-10" });
+    expect(d.hebergementNom).toBe("Hôtel de la Gare"); // compatibilité : premier logement
+
+    // Ordre modifiable, identifiants contrôlés, dates vérifiées pour chaque logement.
+    expect((await put({ hebergements: [{ id: h2 }, { id: h1 }] })).json().dossier.hebergements[0].id).toBe(h2);
+    expect((await put({ hebergements: [{ id: "inconnu" }] })).statusCode).toBe(400);
+    expect((await put({ hebergements: [{ id: h1, arrivee: "2027-04-12", depart: "2027-04-10" }] })).json().error).toBe("invalid_dates");
+    expect((await put({ hebergements: [{ id: h1, lat: 48 }] })).json().error).toBe("invalid_coords");
+
+    // Pièce rattachée à la nuit 2 ; impossible de viser le logement d'un autre dossier.
+    const up = multipart("gite.pdf", "application/pdf", PDF);
+    const f = await server.inject({ method: "POST", url: `${base}/files?kind=hebergement&hebergementId=${h2}`, headers: { cookie: owner, "content-type": up.contentType }, payload: up.payload });
+    expect(f.statusCode).toBe(201);
+    expect(f.json().file).toMatchObject({ kind: "hebergement", hebergementId: h2 });
+    const otherBrm = await createBrm(other);
+    const foreign = (await add(other)).statusCode; // 404 : add() vise le BRM de « moi »
+    expect(foreign).toBe(404);
+    const theirH = (await server.inject({ method: "POST", url: `/api/brm/${otherBrm}/dossier/hebergements`, headers: { cookie: other }, payload: {} })).json().hebergementId;
+    const up2 = multipart("x.pdf", "application/pdf", PDF);
+    expect((await server.inject({ method: "POST", url: `${base}/files?kind=hebergement&hebergementId=${theirH}`, headers: { cookie: owner, "content-type": up2.contentType }, payload: up2.payload })).statusCode).toBe(404);
+    expect((await server.inject({ method: "DELETE", url: `${base}/hebergements/${h2}`, headers: { cookie: other } })).statusCode).toBe(404);
+
+    // Supprimer un logement garde ses pièces (elles passent dans « Autres pièces »).
+    const del = await server.inject({ method: "DELETE", url: `${base}/hebergements/${h2}`, headers: { cookie: owner } });
+    expect(del.statusCode).toBe(200);
+    expect(del.json().dossier.hebergements.map((h: { id: string }) => h.id)).toEqual([h1]);
+    expect(del.json().dossier.files[0]).toMatchObject({ id: f.json().file.id, kind: "autre", hebergementId: null });
+    expect((await server.inject({ method: "GET", url: `${base}/files/${f.json().file.id}`, headers: { cookie: owner } })).statusCode).toBe(200);
+
+    // Ancien format (un seul hébergement) : écrit dans le premier logement.
+    const legacy = await put({ hebergementNom: "Hôtel Central" });
+    expect(legacy.json().dossier.hebergements[0]).toMatchObject({ id: h1, nom: "Hôtel Central" });
+    expect((await put({ hebergementNom: "X", hebergements: [] })).statusCode).toBe(400);
+
+    // Limite du nombre de logements.
+    for (let i = 0; i < 5; i++) await add(owner);
+    expect((await add(owner)).statusCode).toBe(409);
   });
 });
