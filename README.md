@@ -64,8 +64,11 @@ ni de mot de passe : l'interface le rappelle.
 | GET | `/api/brm/:id/dossier/files/:fileId` | Lit une pièce (`no-store`, `nosniff`) |
 | DELETE | `/api/brm/:id/dossier/files/:fileId` | Supprime une pièce (base et disque) |
 | GET | `/api/brm/:id/dossier/hebergement/recherche?q=…` | Propose des adresses pour un nom d'hébergement (OpenStreetMap/Nominatim, cherché d'abord près du lieu du BRM). Réservé au propriétaire ; 20 recherches / 10 min ; `502 geocode_unavailable` si le service est injoignable |
+| POST | `/api/brm/:id/dossier/files/:fileId/analyse` | Lit une confirmation **PDF** déjà déposée et renvoie des valeurs proposées (nom, adresse, arrivée, départ, référence, annulation). N'enregistre rien ; propriétaire seulement ; 20 lectures / 10 min ; `400 not_a_pdf`, `422 pdf_unreadable` |
 
 **Recherche d'adresse (`src/lib/geocode.ts`).** Le bouton « Trouver l'adresse » n'envoie à Nominatim que le texte saisi et la ville du BRM (aucune donnée personnelle, pas de lien de réservation). Politique d'usage respectée : une requête par seconde au plus (file d'attente côté serveur), User-Agent identifiant, déclenchement au clic et non à la frappe, cache 24 h. L'utilisateur choisit un résultat et peut corriger l'adresse ; s'il la modifie à la main, les coordonnées enregistrées (`hebergementLat`/`hebergementLon`, qui alimentent le lien « Itinéraire ») sont effacées. `NOMINATIM_URL` permet de pointer vers une instance auto-hébergée.
+
+**Pré-remplissage depuis un PDF (`src/lib/bookingExtract.ts`).** Le texte du PDF est extrait sur le serveur avec `unpdf` : le document n'est envoyé à aucun service externe. Des règles par libellé (français, anglais, espagnol : « Arrivée / Check-in / Llegada », « Numéro de confirmation », « Adresse »…) proposent des valeurs ; un champ non reconnu reste vide. L'interface affiche ce qui a été trouvé avec des cases à cocher (cochées seulement pour les champs encore vides) et rien n'est écrit tant que l'utilisateur n'a pas cliqué sur « Reprendre » puis « Enregistrer ». Limites : un PDF scanné (image sans texte) n'est pas lu — pas d'OCR ; les mises en page très particulières peuvent échapper aux règles.
 
 ### Calendrier officiel ACP (partagé entre utilisateurs)
 

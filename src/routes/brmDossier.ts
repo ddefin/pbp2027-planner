@@ -5,6 +5,7 @@ import { getSessionUser } from "../lib/session.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { GeocodeError, searchPlaces } from "../lib/geocode.js";
+import { extractPdfText, parseBooking, PdfTextError } from "../lib/bookingExtract.js";
 
 // « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
 // Toutes les routes exigent la session ET que le BRM appartienne à la personne connectée :
@@ -325,6 +326,38 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     reply.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     reply.header("cache-control", "private, no-store");
     return reply.send(content);
+  });
+
+  // Lit une confirmation PDF déjà déposée et PROPOSE des valeurs (rien n'est enregistré : l'utilisateur
+  // relit puis enregistre lui-même). Traitement local, le PDF ne quitte pas le serveur.
+  app.post("/brm/:brmEventId/dossier/files/:fileId/analyse", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { brmEventId, fileId } = request.params as { brmEventId: string; fileId: string };
+    if (!(await ownedBrmEvent(user.id, brmEventId))) return reply.code(404).send({ error: "not_found" });
+
+    const f = await prisma.brmDossierFile.findUnique({ where: { id: fileId }, include: { dossier: true } });
+    if (!f || f.dossier.brmEventId !== brmEventId) return reply.code(404).send({ error: "not_found" });
+    if (f.fileMimeType !== "application/pdf") return reply.code(400).send({ error: "not_a_pdf" });
+
+    const limited = checkRateLimit(`dossier-analyse:${user.id}`, 20, 10 * 60 * 1000);
+    if (!limited.allowed) {
+      reply.header("retry-after", String(Math.ceil(limited.retryAfterMs / 1000)));
+      return reply.code(429).send({ error: "rate_limited" });
+    }
+
+    const content = await readUploadedFile(f.filePath).catch(() => null);
+    if (!content) return reply.code(404).send({ error: "not_found" });
+
+    try {
+      const text = await extractPdfText(content);
+      reply.header("cache-control", "private, no-store");
+      return reply.send({ suggestions: parseBooking(text), textFound: text.trim().length > 0 });
+    } catch (e) {
+      if (e instanceof PdfTextError) return reply.code(422).send({ error: "pdf_unreadable" });
+      throw e;
+    }
   });
 
   app.delete("/brm/:brmEventId/dossier/files/:fileId", async (request, reply) => {

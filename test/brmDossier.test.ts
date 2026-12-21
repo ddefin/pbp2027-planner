@@ -244,4 +244,27 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("pré-remplissage : lit un PDF de confirmation, ne l'enregistre pas, refuse une image et un autre compte", async () => {
+    const owner = await registerAndLogin(server, `dossier-pdf-${Date.now()}@example.com`);
+    const other = await registerAndLogin(server, `dossier-pdf2-${Date.now()}@example.com`);
+    const id = await createBrm(owner);
+    const upload = async (name: string, type: string, content: Buffer) => {
+      const up = multipart(name, type, content);
+      const r = await server.inject({ method: "POST", url: `/api/brm/${id}/dossier/files?kind=hebergement`, headers: { cookie: owner, "content-type": up.contentType }, payload: up.payload });
+      expect(r.statusCode).toBe(201);
+      return r.json().file.id as string;
+    };
+    const pdfId = await upload("resa.pdf", "application/pdf", PDF); // PDF minimal sans texte
+    const pngId = await upload("capture.png", "image/png", Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]));
+    const url = (fid: string) => `/api/brm/${id}/dossier/files/${fid}/analyse`;
+
+    expect((await server.inject({ method: "POST", url: url(pdfId) })).statusCode).toBe(401);
+    expect((await server.inject({ method: "POST", url: url(pdfId), headers: { cookie: other } })).statusCode).toBe(404);
+    expect((await server.inject({ method: "POST", url: url(pngId), headers: { cookie: owner } })).statusCode).toBe(400);
+    const res = await server.inject({ method: "POST", url: url(pdfId), headers: { cookie: owner } });
+    expect([200, 422]).toContain(res.statusCode); // le PDF de test est trop minimal pour garantir un texte
+    const d = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier`, headers: { cookie: owner } });
+    expect(d.json().dossier.hebergementNom).toBeNull(); // rien n'a été enregistré
+  });
 });

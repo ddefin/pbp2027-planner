@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBrmDossier } from "../hooks/useBrmDossier";
 import { useBrmEvents } from "../hooks/useBrmEvents";
-import { dossierFileUrl, searchHebergement, type PlaceSuggestion, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
+import { analyseDossierFile, type BookingSuggestions, dossierFileUrl, searchHebergement, type PlaceSuggestion, type Dossier, type DossierFile, type DossierFileKind, type DossierInput, type DossierStatut } from "../api/brmDossier";
 import { ApiError } from "../api/auth";
 
 const STATUTS: { value: DossierStatut; label: string }[] = [
@@ -41,6 +41,24 @@ function searchErrorMessage(e: unknown): string {
     if (e.code === "invalid_query") return "Saisis au moins 3 caractères pour le nom de l'hébergement.";
   }
   return "Recherche indisponible pour le moment — saisis l'adresse à la main.";
+}
+
+const SUGGESTION_LABELS: Record<keyof BookingSuggestions, string> = {
+  hebergementNom: "Nom",
+  hebergementAdresse: "Adresse",
+  hebergementArrivee: "Arrivée",
+  hebergementDepart: "Départ",
+  hebergementRef: "Référence",
+  hebergementAnnulation: "Annulation",
+};
+const SUGGESTION_ORDER = Object.keys(SUGGESTION_LABELS) as (keyof BookingSuggestions)[];
+
+function analyseErrorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === "rate_limited") return "Trop de lectures d'affilée, réessaie dans quelques minutes.";
+    if (e.code === "pdf_unreadable") return "Ce PDF n'a pas pu être lu. Saisis les informations à la main.";
+  }
+  return "Lecture impossible pour le moment — saisis les informations à la main.";
 }
 
 function saveErrorMessage(e: unknown): string {
@@ -123,9 +141,50 @@ function DossierForm({
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchMsg, setSearchMsg] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<{ fileName: string; values: BookingSuggestions; checked: Record<string, boolean> } | null>(null);
+  const [analyseMsg, setAnalyseMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }));
+
+  async function handleAnalyse(file: DossierFile) {
+    setAnalyseMsg(null);
+    setProposal(null);
+    try {
+      const { suggestions, textFound } = await analyseDossierFile(brmEventId, file.id);
+      const keys = SUGGESTION_ORDER.filter((k) => suggestions[k]);
+      if (keys.length === 0) {
+        setAnalyseMsg(
+          textFound
+            ? "Rien de reconnu dans ce PDF. Saisis les informations à la main."
+            : "Ce PDF ne contient pas de texte (scan ou image). Saisis les informations à la main.",
+        );
+        return;
+      }
+      // Par défaut on coche les champs vides ; ceux déjà remplis ne sont écrasés que si tu le décides.
+      const checked: Record<string, boolean> = {};
+      for (const k of keys) checked[k] = !String(f[k] ?? "").trim();
+      setProposal({ fileName: file.fileName, values: suggestions, checked });
+    } catch (err) {
+      setAnalyseMsg(analyseErrorMessage(err));
+    }
+  }
+
+  function applyProposal() {
+    if (!proposal) return;
+    setF((prev) => {
+      const next = { ...prev };
+      for (const k of SUGGESTION_ORDER) {
+        const v = proposal.values[k];
+        if (v && proposal.checked[k]) next[k] = v;
+      }
+      return next;
+    });
+    // Une adresse remplacée à la main ou par lecture du PDF n'a plus de coordonnées connues.
+    if (proposal.values.hebergementAdresse && proposal.checked.hebergementAdresse) setCoords(null);
+    setProposal(null);
+    setAnalyseMsg("Valeurs reprises dans le formulaire. Relis-les puis enregistre.");
+  }
 
   async function handleSearch() {
     setSearching(true);
@@ -292,7 +351,44 @@ function DossierForm({
             files={filesOf("hebergement")}
             onUpload={onUpload}
             onRemove={onRemove}
+            onAnalyse={handleAnalyse}
           />
+          {analyseMsg && (
+            <p role="status" className="hint">
+              {analyseMsg}
+            </p>
+          )}
+          {proposal && (
+            <div className="panel" role="group" aria-label="Informations trouvées dans le PDF" style={{ marginTop: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Trouvé dans « {proposal.fileName} »</div>
+              {SUGGESTION_ORDER.filter((k) => proposal.values[k]).map((k) => (
+                <label key={k} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={!!proposal.checked[k]}
+                    onChange={(e) => setProposal({ ...proposal, checked: { ...proposal.checked, [k]: e.target.checked } })}
+                    style={{ marginTop: 4 }}
+                  />
+                  <span>
+                    <strong>{SUGGESTION_LABELS[k]}</strong> : {proposal.values[k]}
+                    {String(f[k] ?? "").trim() && String(f[k]) !== proposal.values[k] && (
+                      <span className="hint" style={{ display: "block" }}>
+                        Remplacerait : {String(f[k])}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <button type="button" className="primary" onClick={applyProposal} style={{ width: "auto", padding: "8px 16px" }}>
+                  Reprendre dans le formulaire
+                </button>
+                <button type="button" className="ghost" onClick={() => setProposal(null)}>
+                  Ignorer
+                </button>
+              </div>
+            </div>
+          )}
         </fieldset>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
@@ -321,6 +417,7 @@ function Pieces({
   files,
   onUpload,
   onRemove,
+  onAnalyse,
 }: {
   title: string;
   kind: DossierFileKind;
@@ -328,6 +425,7 @@ function Pieces({
   files: DossierFile[];
   onUpload: (kind: DossierFileKind, file: File) => Promise<void>;
   onRemove: (fileId: string) => Promise<void>;
+  onAnalyse?: (file: DossierFile) => Promise<void>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -371,6 +469,23 @@ function Pieces({
             <a href={dossierFileUrl(brmEventId, file.id)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", wordBreak: "break-all" }}>
               {file.fileName}
             </a>
+            {onAnalyse && file.fileMimeType === "application/pdf" && (
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await onAnalyse(file);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Pré-remplir depuis ce PDF
+              </button>
+            )}
             <button type="button" className="ghost" onClick={() => handleRemove(file)} disabled={busy} aria-label={`Supprimer ${file.fileName}`}>
               Retirer
             </button>

@@ -103,3 +103,19 @@ export function searchHebergement(brmEventId: string, q: string) {
     `/brm/${brmEventId}/dossier/hebergement/recherche?q=${encodeURIComponent(q)}`,
   ).then((r) => r.resultats);
 }
+
+export interface BookingSuggestions {
+  hebergementNom?: string;
+  hebergementAdresse?: string;
+  hebergementArrivee?: string;
+  hebergementDepart?: string;
+  hebergementRef?: string;
+  hebergementAnnulation?: string;
+}
+
+export function analyseDossierFile(brmEventId: string, fileId: string) {
+  return request<{ suggestions: BookingSuggestions; textFound: boolean }>(
+    `/brm/${brmEventId}/dossier/files/${fileId}/analyse`,
+    { method: "POST" },
+  );
+}
