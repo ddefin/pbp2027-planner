@@ -5,6 +5,7 @@ import { getSessionUser } from "../lib/session.js";
 import { fetchOpenRunnerStats } from "../lib/openrunner.js";
 import { parseGpxStats } from "../lib/gpx.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 Mo : largement suffisant pour un GPX de 1200km
 
@@ -185,7 +186,7 @@ export async function parcoursRoutes(app: FastifyInstance) {
     const content = parcours.filePath ? await readUploadedFile(parcours.filePath) : parcours.fileData!;
 
     reply.header("content-type", parcours.fileMimeType ?? "application/gpx+xml");
-    reply.header("content-disposition", `attachment; filename="${parcours.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("attachment", parcours.fileName));
     return reply.send(content);
   });
 
