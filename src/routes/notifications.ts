@@ -45,4 +45,24 @@ export async function notificationsRoutes(app: FastifyInstance) {
     await prisma.notification.updateMany({ where: { userId: user.id, readAt: null }, data: { readAt: new Date() } });
     return reply.code(204).send();
   });
+
+  // Effacer une notification (la sienne seulement).
+  app.delete("/notifications/:id", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    const { id } = request.params as { id: string };
+    const { count } = await prisma.notification.deleteMany({ where: { id, userId: user.id } });
+    if (count === 0) return reply.code(404).send({ error: "not_found" });
+    return reply.code(204).send();
+  });
+
+  // Tout effacer.
+  app.delete("/notifications", async (request, reply) => {
+    const user = await getSessionUser(request);
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+
+    await prisma.notification.deleteMany({ where: { userId: user.id } });
+    return reply.code(204).send();
+  });
 }
