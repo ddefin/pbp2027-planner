@@ -463,4 +463,18 @@ describe("API Mon dossier (coffre d'un BRM)", () => {
     const perso = await createBrm(moi);
     expect((await get(moi, `/api/brm/${perso}/equipe`)).statusCode).toBe(400);
   });
+
+  it("ouvre une pièce dont le nom contient ’, des accents ou un emoji (plus d'erreur 500)", async () => {
+    const owner = await account(server, "moi");
+    const id = await createBrm(owner);
+    const name = "Confirmation d’hôtel – Rambouillet 🚲.pdf";
+    const up = multipart(name, "application/pdf", PDF);
+    const created = await server.inject({ method: "POST", url: `/api/brm/${id}/dossier/files?kind=autre`, headers: { cookie: owner, "content-type": up.contentType }, payload: up.payload });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().file.fileName).toBe(name);
+    const res = await server.inject({ method: "GET", url: `/api/brm/${id}/dossier/files/${created.json().file.id}`, headers: { cookie: owner } });
+    expect(res.statusCode).toBe(200);
+    const cd = String(res.headers["content-disposition"]);
+    expect(decodeURIComponent(cd.split("filename*=UTF-8''")[1])).toBe(name);
+  });
 });

@@ -10,6 +10,7 @@ import { PBP_2027_CONTROLS, PBP_2027_TOTAL_KM, PBP_2027_WAVES, buildIndicativeRo
 import { computeRouteWeather } from "../lib/routeWeather.js";
 import { officialRouteState } from "../lib/pbpRouteWatch.js";
 import { fetchForecastAt } from "../lib/openWeather.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 export const ROUTE_KINDS = ["officiel", "provisoire", "communautaire"] as const;
 type RouteKind = (typeof ROUTE_KINDS)[number];
@@ -264,7 +265,7 @@ export async function pbpRoutesRoutes(app: FastifyInstance) {
 
     const content = await readUploadedFile(route.filePath);
     reply.header("content-type", "application/gpx+xml");
-    reply.header("content-disposition", `attachment; filename="${route.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("attachment", route.fileName));
     return reply.send(content);
   });
 

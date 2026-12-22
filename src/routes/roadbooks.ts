@@ -15,6 +15,7 @@ import { explainTelegramError, sendTelegram } from "../lib/telegram.js";
 import { config } from "../config.js";
 import { buildGpx, buildTcx } from "../lib/gpsExport.js";
 import { liveView } from "../lib/roadbookLive.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 const MAX_GPX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_STOP_MINUTES = 15;
@@ -305,7 +306,7 @@ export async function roadbooksRoutes(app: FastifyInstance) {
     const r = await ownedRoadbook(id, user.id);
     if (!r) return reply.code(404).send({ error: "not_found" });
     reply.header("content-type", "application/gpx+xml");
-    reply.header("content-disposition", `attachment; filename="${r.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("attachment", r.fileName));
     return reply.send(await readUploadedFile(r.filePath));
   });
 
@@ -329,7 +330,7 @@ export async function roadbooksRoutes(app: FastifyInstance) {
     };
     const base = r.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "roadbook";
     reply.header("content-type", format.data === "gpx" ? "application/gpx+xml" : "application/vnd.garmin.tcx+xml");
-    reply.header("content-disposition", `attachment; filename="${base}.${format.data}"`);
+    reply.header("content-disposition", contentDisposition("attachment", `${base}.${format.data}`));
     return reply.send(format.data === "gpx" ? buildGpx(input) : buildTcx(input));
   });
 

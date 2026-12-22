@@ -6,6 +6,7 @@ import { publicName } from "../lib/publicName.js";
 import { AVATAR_SELECT, avatarOf } from "../lib/avatar.js";
 import { broadcast, dmRoomKey, GENERAL_ROOM_KEY } from "../ws/messaging.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 const MESSAGE_PAGE_SIZE = 200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 Mo : large pour une photo, raisonnable pour une pièce jointe de chat
@@ -153,7 +154,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     const content = message.filePath ? await readUploadedFile(message.filePath) : message.fileData!;
 
     reply.header("content-type", message.fileMimeType ?? "application/octet-stream");
-    reply.header("content-disposition", `inline; filename="${message.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("inline", message.fileName));
     return reply.send(content);
   });
 
@@ -306,7 +307,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     const content = message.filePath ? await readUploadedFile(message.filePath) : message.fileData!;
 
     reply.header("content-type", message.fileMimeType ?? "application/octet-stream");
-    reply.header("content-disposition", `inline; filename="${message.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("inline", message.fileName));
     return reply.send(content);
   });
 

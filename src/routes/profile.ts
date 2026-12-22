@@ -9,6 +9,7 @@ import { createTelegramLinkCode } from "../lib/telegramBot.js";
 import { randomBytes } from "node:crypto";
 import { AVATAR_COLORS, AVATAR_ICONS, MAX_AVATAR_BYTES, avatarOf, parseAvatar, sniffImage, stripImageMetadata } from "../lib/avatar.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 const MAX_LICENSE_FILE_BYTES = 10 * 1024 * 1024; // 10 Mo : large pour un scan/une photo
 const LICENSE_MIME_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
@@ -283,7 +284,7 @@ export async function profileRoutes(app: FastifyInstance) {
 
     const content = await readUploadedFile(doc.filePath);
     reply.header("content-type", doc.fileMimeType);
-    reply.header("content-disposition", `inline; filename="${doc.fileName.replace(/"/g, "")}"`);
+    reply.header("content-disposition", contentDisposition("inline", doc.fileName));
     return reply.send(content);
   });
 

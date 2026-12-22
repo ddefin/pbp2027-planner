@@ -8,6 +8,7 @@ import { GeocodeError, searchPlaces } from "../lib/geocode.js";
 import { fetchFranceBrmCatalog } from "../lib/acpCatalog.js";
 import { CATALOG_FROM, CATALOG_TO, CALENDAR_DISTANCES } from "../lib/brm.js";
 import { extractPdfText, ocrBuffer, OcrUnavailableError, parseBooking, PdfTextError } from "../lib/bookingExtract.js";
+import { contentDisposition } from "../lib/contentDisposition.js";
 
 // « Mon dossier » d'un BRM : coffre privé (inscription, hébergement, pièces jointes).
 // Toutes les routes exigent la session ET que le BRM appartienne à la personne connectée :
@@ -593,7 +594,7 @@ export async function brmDossierRoutes(app: FastifyInstance) {
     const content = await readUploadedFile(f.filePath).catch(() => null);
     if (!content) return reply.code(404).send({ error: "not_found" });
     reply.header("content-type", f.fileMimeType);
-    reply.header("content-disposition", `inline; filename="${safeFileName(f.fileName)}"`);
+    reply.header("content-disposition", contentDisposition("inline", f.fileName));
     reply.header("x-content-type-options", "nosniff");
     reply.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     reply.header("cache-control", "private, no-store");
