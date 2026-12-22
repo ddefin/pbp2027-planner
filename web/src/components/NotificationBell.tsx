@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { X } from "lucide-react";
 import { useNotifications } from "../hooks/useNotifications";
 
 function formatDate(iso: string): string {
@@ -7,8 +8,9 @@ function formatDate(iso: string): string {
 }
 
 export function NotificationBell() {
-  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
+  const { notifications, unreadCount, markRead, markAllRead, dismiss, undo, pending, clearAll } = useNotifications();
   const [open, setOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
@@ -19,6 +21,10 @@ export function NotificationBell() {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) setConfirmClear(false);
   }, [open]);
 
   async function handleItemClick(n: { id: string; link: string | null; read: boolean }) {
@@ -55,17 +61,54 @@ export function NotificationBell() {
             </p>
           ) : (
             notifications.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                className={`notif-item${n.read ? "" : " unread"}`}
-                style={{ width: "100%", textAlign: "left", border: "none", background: "none", cursor: "pointer" }}
-                onClick={() => handleItemClick(n)}
-              >
-                <div>{n.message}</div>
-                <div className="notif-item-date">{formatDate(n.createdAt)}</div>
-              </button>
+              <div key={n.id} className={`notif-row${n.read ? "" : " unread"}`}>
+                <button type="button" className="notif-item" onClick={() => handleItemClick(n)}>
+                  <div>{n.message}</div>
+                  <div className="notif-item-date">{formatDate(n.createdAt)}</div>
+                </button>
+                <button type="button" className="notif-del" aria-label="Effacer cette notification" title="Effacer" onClick={() => dismiss(n)}>
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
             ))
+          )}
+          {(pending || (notifications && notifications.length > 0)) && (
+            <div className="notif-foot">
+              {pending ? (
+                <span role="status">
+                  Notification effacée ·{" "}
+                  <button type="button" className="notif-link" onClick={undo}>
+                    Annuler
+                  </button>
+                </span>
+              ) : (
+                <span />
+              )}
+              {notifications && notifications.length > 0 &&
+                (confirmClear ? (
+                  <span>
+                    Tout effacer ?{" "}
+                    <button
+                      type="button"
+                      className="notif-link is-danger"
+                      onClick={() => {
+                        setConfirmClear(false);
+                        clearAll();
+                      }}
+                    >
+                      Oui
+                    </button>
+                    {" · "}
+                    <button type="button" className="notif-link" onClick={() => setConfirmClear(false)}>
+                      Non
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" className="notif-link" onClick={() => setConfirmClear(true)}>
+                    Tout effacer
+                  </button>
+                ))}
+            </div>
           )}
         </div>
       )}

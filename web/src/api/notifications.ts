@@ -32,3 +32,11 @@ export function markNotificationRead(id: string) {
 export function markAllNotificationsRead() {
   return request<void>("/notifications/read-all", { method: "POST" });
 }
+
+export function deleteNotification(id: string) {
+  return request<void>(`/notifications/${id}`, { method: "DELETE" });
+}
+
+export function deleteAllNotifications() {
+  return request<void>("/notifications", { method: "DELETE" });
+}
