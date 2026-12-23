@@ -6121,3 +6121,129 @@ html {
     flex-wrap: wrap;
   }
 }
+
+/* ───── Page de connexion avec l'affiche officielle PBP 2027 ───── */
+.auth-split {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(400px, 46%) minmax(0, 1fr);
+}
+.auth-poster {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 40px 32px;
+  background: #3b4d7b; /* couleur médiane de l'affiche, le temps que l'image arrive */
+}
+/* Fond : l'affiche elle-même, très floutée — le panneau a toujours ses couleurs. */
+.auth-poster::before {
+  content: "";
+  position: absolute;
+  inset: -60px;
+  z-index: -2;
+  background: var(--poster) center / cover no-repeat;
+  filter: blur(64px) saturate(0.85);
+  transform: scale(1.15);
+}
+.auth-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Voile aux couleurs de l'affiche (nuit en haut, ciel en bas) : fond calme, sans taches. */
+  background:
+    radial-gradient(120% 80% at 50% 45%, transparent 45%, rgba(10, 18, 45, 0.4) 100%),
+    linear-gradient(180deg, rgba(54, 58, 106, 0.72) 0%, rgba(59, 77, 123, 0.55) 50%, rgba(83, 148, 202, 0.6) 100%);
+}
+.auth-poster picture {
+  display: block;
+  line-height: 0;
+}
+.auth-poster img {
+  display: block;
+  height: min(78vh, 680px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.18),
+    0 24px 60px rgba(6, 12, 35, 0.45);
+  animation: auth-poster-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes auth-poster-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+.auth-poster-credit {
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.72);
+}
+.auth-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 32px;
+}
+.auth-side .auth-card {
+  max-width: 400px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+}
+.auth-lede span {
+  white-space: nowrap;
+}
+.auth-lede {
+  margin: -12px 0 22px;
+  font-size: 14px;
+  color: var(--fg-muted);
+  line-height: 1.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-poster img {
+    animation: none;
+  }
+}
+/* Tablette et téléphone : l'affiche en tête, le formulaire qui chevauche légèrement. */
+@media (max-width: 900px) {
+  .auth-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .auth-poster {
+    padding: 20px 20px 70px;
+    gap: 10px;
+  }
+  .auth-poster img {
+    height: min(40vh, 420px);
+    border-radius: 8px;
+  }
+  .auth-poster-credit {
+    font-size: 10.5px;
+  }
+  .auth-side {
+    align-items: flex-start;
+    padding: 0 16px 32px;
+  }
+  .auth-side .auth-card {
+    position: relative;
+    margin-top: -52px;
+    padding: 26px 22px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+  }
+}
+@media (max-width: 900px) and (max-height: 560px) {
+  /* Téléphone à l'horizontale : l'affiche ne doit pas cacher le formulaire. */
+  .auth-poster img {
+    height: 38vh;
+  }
+}

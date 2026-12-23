@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError, login } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import { DaysToPbp } from "../components/DaysToPbp";
+import afficheJpg from "../assets/affiche-pbp2027.jpg";
+import afficheWebp from "../assets/affiche-pbp2027.webp";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_credentials: "Email ou mot de passe incorrect.",
@@ -48,7 +50,24 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-shell">
+    <main className="auth-split">
+      {/* Affiche officielle : nette au premier plan, et floutée en fond pour que le panneau
+          prenne exactement ses couleurs, quel que soit le format d'écran. */}
+      <aside className="auth-poster" style={{ ["--poster" as string]: `url(${afficheJpg})` }}>
+        <picture>
+          <source srcSet={afficheWebp} type="image/webp" />
+          <img
+            src={afficheJpg}
+            width={600}
+            height={848}
+            decoding="async"
+            alt="Affiche officielle de Paris-Brest-Paris Randonneur 2027, 21e édition, du 22 au 26 août 2027"
+          />
+        </picture>
+        <p className="auth-poster-credit">Affiche officielle · Audax Club Parisien</p>
+      </aside>
+
+      <section className="auth-side">
       <div className="auth-card">
         <div className="brand">
           PBP<span>2027</span>
@@ -57,6 +76,9 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit}>
           <h1>Connexion</h1>
+          <p className="auth-lede">
+            Le suivi du groupe vers Paris-Brest-Paris, <span>du 22 au 26 août 2027</span>
+          </p>
           {error && <div className="error-banner" role="alert">{error}</div>}
           <div className="field">
             <label htmlFor="email">Email</label>
@@ -89,6 +111,7 @@ export function LoginPage() {
           </p>
         </form>
       </div>
+      </section>
     </main>
   );
 }
