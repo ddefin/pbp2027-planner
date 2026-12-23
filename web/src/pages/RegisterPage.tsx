@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { connectionError } from "../lib/connectionError";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordInput } from "../components/PasswordInput";
 
@@ -12,13 +13,17 @@ export function RegisterPage() {
   const [password, setPassword] = useState("");
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     try {
       await register(email, password, prenom.trim());
       setDone(true);
+    } catch (err) {
+      setError(connectionError(err) ?? "Le compte n'a pas pu être créé. Vérifie les champs, puis réessaie.");
     } finally {
       setBusy(false);
     }
@@ -44,6 +49,7 @@ export function RegisterPage() {
         </div>
         <form onSubmit={handleSubmit}>
           <h1>Créer un compte</h1>
+          {error && <div className="error-banner" role="alert">{error}</div>}
           <div className="field">
             <label htmlFor="prenom">Prénom</label>
             <input

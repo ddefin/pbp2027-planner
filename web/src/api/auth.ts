@@ -10,6 +10,8 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
+    // Certains VPN laissent la demande sans réponse : on n'attend pas indéfiniment.
+    ...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(20_000) } : {}),
     ...init,
     credentials: "include",
     // Ne force le content-type JSON que si on envoie vraiment un corps : sinon Fastify

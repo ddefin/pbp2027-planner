@@ -3,6 +3,7 @@ import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { Cloud, Fingerprint, Pencil, Smartphone, Trash2 } from "lucide-react";
 import { addPasskey, deletePasskey, isAlreadyRegistered, isCancelled, listPasskeys, renamePasskey, type Passkey } from "../api/passkeys";
 import { ApiError } from "../api/auth";
+import { setPasskeyUsedHere } from "../lib/device";
 
 const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 
@@ -55,6 +56,7 @@ export function PasskeysSection() {
     try {
       await deletePasskey(k.id);
       setKeys((prev) => (prev ?? []).filter((x) => x.id !== k.id));
+      if (keys?.length === 1) setPasskeyUsedHere(false); // plus aucune clé
     } catch {
       setMsg({ ok: false, text: "Suppression impossible, réessaie." });
     }
