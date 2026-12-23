@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, login } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { PosterTilt } from "../components/PosterTilt";
 import afficheJpg from "../assets/affiche-pbp2027.jpg";
 import afficheWebp from "../assets/affiche-pbp2027.webp";
 
@@ -27,6 +28,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const posterArea = useRef<HTMLElement>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -53,7 +55,8 @@ export function LoginPage() {
     <main className="auth-split">
       {/* Affiche officielle : nette au premier plan, et floutée en fond pour que le panneau
           prenne exactement ses couleurs, quel que soit le format d'écran. */}
-      <aside className="auth-poster" style={{ ["--poster" as string]: `url(${afficheJpg})` }}>
+      <aside className="auth-poster" ref={posterArea} style={{ ["--poster" as string]: `url(${afficheJpg})` }}>
+        <PosterTilt area={posterArea}>
         <picture>
           <source srcSet={afficheWebp} type="image/webp" />
           <img
@@ -64,6 +67,7 @@ export function LoginPage() {
             alt="Affiche officielle de Paris-Brest-Paris Randonneur 2027, 21e édition, du 22 au 26 août 2027"
           />
         </picture>
+        </PosterTilt>
         <p className="auth-poster-credit">Affiche officielle · Audax Club Parisien</p>
       </aside>
 
