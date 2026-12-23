@@ -118,7 +118,7 @@ export function EquipeCard({
               {c.dejaEnEquipe ? (
                 <span className="dz-muted">Déjà en équipe</span>
               ) : (
-                <button type="button" className="dz-chip" disabled={busy !== null} onClick={() => add(c)}>
+                <button type="button" className="dz-chip" aria-label={`Ajouter ${c.prenom}`} disabled={busy !== null} onClick={() => add(c)}>
                   {busy === c.id ? "Ajout…" : "Ajouter"}
                 </button>
               )}

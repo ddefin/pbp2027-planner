@@ -37,6 +37,7 @@ export function pageTitle(pathname: string): string {
   const exact = all.find((l) => l.to === pathname);
   if (exact) return exact.label;
   if (pathname.startsWith("/roadbooks/")) return "Roadbook";
+  if (/^\/brm\/[^/]+\/dossier/.test(pathname)) return "Mon dossier";
   const prefix = all.filter((l) => l.to !== "/" && pathname.startsWith(`${l.to}/`)).sort((a, b) => b.to.length - a.to.length)[0];
   return prefix?.label ?? "PBP 2027";
 }

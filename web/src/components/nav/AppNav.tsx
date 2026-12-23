@@ -36,7 +36,7 @@ export function AppNav() {
   return (
     <header className="topbar app-nav" onPointerOver={preloadFromEvent} onFocus={preloadFromEvent} onTouchStart={preloadFromEvent}>
       <div className="app-nav-inner">
-        <Link to="/" className="brand-link app-nav-brand" aria-label="PBP 2027, tableau de bord">
+        <Link to="/" className="brand-link app-nav-brand" aria-label="PBP2027, tableau de bord">
           <img src="/favicon.svg" alt="" width={30} height={30} className="brand-logo" />
           <span>
             PBP<span style={{ color: "var(--accent)" }}>2027</span>

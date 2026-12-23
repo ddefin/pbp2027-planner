@@ -12,6 +12,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const headRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -19,8 +21,17 @@ export function NotificationBell() {
     function handleClickOutside(e: MouseEvent) {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      bellRef.current?.focus(); // au clavier, on revient sur la cloche
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -38,17 +49,22 @@ export function NotificationBell() {
       <button
         type="button"
         className="notif-bell"
-        aria-label="Notifications"
+        ref={bellRef}
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? "s" : ""}` : "Notifications"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        🔔
-        {unreadCount > 0 && <span className="notif-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+        <span aria-hidden="true">🔔</span>
+        {unreadCount > 0 && <span className="notif-badge" aria-hidden="true">{unreadCount > 9 ? "9+" : unreadCount}</span>}
       </button>
+      {/* Zone toujours présente : les lecteurs d'écran n'annoncent que ce qui change dedans. */}
+      <span className="sr-only" role="status">
+        {open && pending ? "Notification effacée. Bouton Annuler en bas de la liste." : ""}
+      </span>
       {open && (
         <div className="notif-dropdown">
           <div className="notif-dropdown-head">
-            <strong style={{ fontSize: 13 }}>Notifications</strong>
+            <strong ref={headRef} tabIndex={-1} style={{ fontSize: 13, outline: "none" }}>Notifications</strong>
             {unreadCount > 0 && (
               <button type="button" className="ghost" style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => markAllRead()}>
                 Tout marquer lu
@@ -63,10 +79,13 @@ export function NotificationBell() {
             notifications.map((n) => (
               <div key={n.id} className={`notif-row${n.read ? "" : " unread"}`}>
                 <button type="button" className="notif-item" onClick={() => handleItemClick(n)}>
-                  <div>{n.message}</div>
+                  <div>
+                    {!n.read && <span className="sr-only">Non lue : </span>}
+                    {n.message}
+                  </div>
                   <div className="notif-item-date">{formatDate(n.createdAt)}</div>
                 </button>
-                <button type="button" className="notif-del" aria-label="Effacer cette notification" title="Effacer" onClick={() => dismiss(n)}>
+                <button type="button" className="notif-del" aria-label={`Effacer : ${n.message}`} title="Effacer" onClick={() => { dismiss(n); headRef.current?.focus(); }}>
                   <X size={14} aria-hidden="true" />
                 </button>
               </div>
@@ -75,7 +94,7 @@ export function NotificationBell() {
           {(pending || (notifications && notifications.length > 0)) && (
             <div className="notif-foot">
               {pending ? (
-                <span role="status">
+                <span>
                   Notification effacée ·{" "}
                   <button type="button" className="notif-link" onClick={undo}>
                     Annuler
@@ -94,6 +113,7 @@ export function NotificationBell() {
                       onClick={() => {
                         setConfirmClear(false);
                         clearAll();
+                        headRef.current?.focus();
                       }}
                     >
                       Oui

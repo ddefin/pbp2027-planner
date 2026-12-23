@@ -158,7 +158,7 @@ export function LogementCard({
             <Trash2 size={16} aria-hidden="true" />
           </button>
           )}
-          <button type="button" className="dz-icon-btn" onClick={onToggle} aria-label={expanded ? "Replier" : "Déplier"} aria-expanded={expanded}>
+          <button type="button" className="dz-icon-btn" onClick={onToggle} aria-label={`${expanded ? "Replier" : "Déplier"} ${title}`} aria-expanded={expanded}>
             <ChevronDown size={18} aria-hidden="true" className="dz-chevron" />
           </button>
         </span>
@@ -275,7 +275,7 @@ export function LogementCard({
             <div className="dz-field">
               <label htmlFor={id("depart")}>Départ</label>
               <input id={id("depart")} type="date" value={l.depart} min={l.arrivee || undefined} onChange={set("depart")} />
-              {l.arrivee && l.depart && l.depart < l.arrivee && <p className="dz-error">Le départ est avant l'arrivée.</p>}
+              {l.arrivee && l.depart && l.depart < l.arrivee && <p className="dz-error" role="alert">Le départ est avant l'arrivée.</p>}
             </div>
             <div className="dz-field">
               <label htmlFor={id("ref")}>N° de réservation</label>

@@ -321,6 +321,8 @@ function DossierEditor({
       await removeLogement(l.id);
       setLogements((prev) => prev.filter((x) => x.id !== l.id));
       setSaved((prev) => ({ ...prev, logements: prev.logements.filter((x) => x.id !== l.id) }));
+      setToast({ ok: true, text: `${name} supprimé` });
+      document.getElementById("dz-heb")?.focus();
     } catch {
       setToast({ ok: false, text: "Suppression impossible, réessaie." });
     }
@@ -413,7 +415,7 @@ function DossierEditor({
       <header className="dz-hero">
         <div className="dz-hero-main">
           <div className="dz-eyebrow">Mon dossier</div>
-          <h1 className="dz-title">
+          <h2 className="dz-title">
             {event ? event.lieu : "BRM"}
             {event && (
               <span className={`gb-dist gb-dist-${event.distance}`}>
@@ -421,7 +423,7 @@ function DossierEditor({
                 <small>km</small>
               </span>
             )}
-          </h1>
+          </h2>
           {event && (
             <p className="dz-meta">
               <span className="dz-date">{formatLong(event.date)}</span>
@@ -487,13 +489,26 @@ function DossierEditor({
           <h2 id="dz-insc">Inscription</h2>
           {teamNames && <Visibility shared={false} names={teamNames} />}
         </div>
-        <div className="dz-segment" role="radiogroup" aria-label="Statut de l'inscription">
+        <div
+          className="dz-segment"
+          role="radiogroup"
+          aria-label="Statut de l'inscription"
+          onKeyDown={(e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const i = (STATUTS.findIndex((s) => s.value === insc.statut) + step + STATUTS.length) % STATUTS.length;
+            setInsc({ ...insc, statut: STATUTS[i].value });
+            (e.currentTarget.children[i] as HTMLElement).focus();
+          }}
+        >
           {STATUTS.map((s) => (
             <button
               key={s.value}
               type="button"
               role="radio"
               aria-checked={insc.statut === s.value}
+              tabIndex={insc.statut === s.value ? 0 : -1}
               className={`dz-seg tone-${s.tone}${insc.statut === s.value ? " is-on" : ""}`}
               onClick={() => setInsc({ ...insc, statut: s.value })}
             >
@@ -534,7 +549,7 @@ function DossierEditor({
           <span className="dz-card-icon">
             <BedDouble size={18} aria-hidden="true" />
           </span>
-          <h2 id="dz-heb">Hébergements</h2>
+          <h2 id="dz-heb" tabIndex={-1} style={{ outline: "none" }}>Hébergements</h2>
           {allLogements.length > 0 && <span className="dz-count">{allLogements.length}</span>}
         </div>
         <p className="dz-help">
