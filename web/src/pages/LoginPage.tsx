@@ -1,11 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, login } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import { DaysToPbp } from "../components/DaysToPbp";
-import { PosterTilt } from "../components/PosterTilt";
-import afficheJpg from "../assets/affiche-pbp2027.jpg";
-import afficheWebp from "../assets/affiche-pbp2027.webp";
+import { AuthLayout } from "../components/AuthLayout";
+import { PasswordInput } from "../components/PasswordInput";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_credentials: "Email ou mot de passe incorrect.",
@@ -28,7 +27,6 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const posterArea = useRef<HTMLElement>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -52,27 +50,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-split">
-      {/* Affiche officielle : nette au premier plan, et floutée en fond pour que le panneau
-          prenne exactement ses couleurs, quel que soit le format d'écran. */}
-      <aside className="auth-poster" ref={posterArea} style={{ ["--poster" as string]: `url(${afficheJpg})` }}>
-        <PosterTilt area={posterArea}>
-        <picture>
-          <source srcSet={afficheWebp} type="image/webp" />
-          <img
-            src={afficheJpg}
-            width={600}
-            height={848}
-            decoding="async"
-            alt="Affiche officielle de Paris-Brest-Paris Randonneur 2027, 21e édition, du 22 au 26 août 2027"
-          />
-        </picture>
-        </PosterTilt>
-        <p className="auth-poster-credit">Affiche officielle · Audax Club Parisien</p>
-      </aside>
-
-      <section className="auth-side">
-      <div className="auth-card">
+    <AuthLayout>
         <div className="brand">
           PBP<span>2027</span>
           <DaysToPbp />
@@ -97,15 +75,7 @@ export function LoginPage() {
           </div>
           <div className="field">
             <label htmlFor="password">Mot de passe</label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              minLength={10}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <PasswordInput id="password" autoComplete="current-password" value={password} onChange={setPassword} />
           </div>
           <button className="primary" type="submit" disabled={busy}>
             {busy ? "Connexion…" : "Se connecter"}
@@ -114,8 +84,6 @@ export function LoginPage() {
             <Link to="/mot-de-passe-oublie">Mot de passe oublié ?</Link>
           </p>
         </form>
-      </div>
-      </section>
-    </main>
+    </AuthLayout>
   );
 }

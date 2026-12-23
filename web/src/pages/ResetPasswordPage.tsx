@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, resetPassword } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { AuthLayout } from "../components/AuthLayout";
+import { PasswordInput } from "../components/PasswordInput";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_or_expired_token: "Ce lien a expiré ou a déjà été utilisé — redemande un nouveau lien.",
@@ -39,21 +41,18 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <main className="auth-shell">
-        <div className="auth-card">
+      <AuthLayout>
           <h1>Lien invalide</h1>
           <p className="hint">Ce lien de réinitialisation est incomplet. Redemande-en un nouveau.</p>
           <Link to="/mot-de-passe-oublie" className="hint" style={{ textDecoration: "underline" }}>
             Demander un nouveau lien
           </Link>
-        </div>
-      </main>
+        </AuthLayout>
     );
   }
 
   return (
-    <main className="auth-shell">
-      <div className="auth-card">
+    <AuthLayout>
         <div className="brand">
           PBP<span>2027</span>
           <DaysToPbp />
@@ -63,33 +62,16 @@ export function ResetPasswordPage() {
           {error && <div className="error-banner" role="alert">{error}</div>}
           <div className="field">
             <label htmlFor="password">Nouveau mot de passe (10 caractères min.)</label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={10}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <PasswordInput id="password" autoComplete="new-password" value={password} onChange={setPassword} />
           </div>
           <div className="field">
             <label htmlFor="confirm">Confirmer le mot de passe</label>
-            <input
-              id="confirm"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={10}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
+            <PasswordInput id="confirm" autoComplete="new-password" value={confirm} onChange={setConfirm} />
           </div>
           <button className="primary" type="submit" disabled={busy}>
             {busy ? "Enregistrement…" : "Changer le mot de passe"}
           </button>
         </form>
-      </div>
-    </main>
+      </AuthLayout>
   );
 }

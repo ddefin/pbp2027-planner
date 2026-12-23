@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, forgotPassword } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { AuthLayout } from "../components/AuthLayout";
 
 // Le backend limite à 5 essais / 15 min par IP (voir src/routes/auth.ts) — un
 // cooldown visible plus court évite surtout les doubles clics/soumissions
@@ -61,8 +62,7 @@ export function ForgotPasswordPage() {
 
   if (notConfigured) {
     return (
-      <main className="auth-shell">
-        <div className="auth-card">
+      <AuthLayout>
           <h1>Non disponible</h1>
           <p className="hint">
             La réinitialisation par email n'est pas encore configurée sur ce serveur. Contacte l'administrateur du
@@ -71,15 +71,13 @@ export function ForgotPasswordPage() {
           <Link to="/login" className="hint" style={{ textDecoration: "underline" }}>
             Retour à la connexion
           </Link>
-        </div>
-      </main>
+        </AuthLayout>
     );
   }
 
   if (done) {
     return (
-      <main className="auth-shell">
-        <div className="auth-card">
+      <AuthLayout>
           <h1>Vérifie tes emails</h1>
           <p className="hint">
             Si un compte existe avec cette adresse, un lien de réinitialisation valable 1 heure vient d'être envoyé.
@@ -106,14 +104,12 @@ export function ForgotPasswordPage() {
           <p className="hint" style={{ marginTop: 16 }}>
             <Link to="/login">Retour à la connexion</Link>
           </p>
-        </div>
-      </main>
+        </AuthLayout>
     );
   }
 
   return (
-    <main className="auth-shell">
-      <div className="auth-card">
+    <AuthLayout>
         <div className="brand">
           PBP<span>2027</span>
           <DaysToPbp />
@@ -132,7 +128,6 @@ export function ForgotPasswordPage() {
         <p className="hint" style={{ marginTop: 16 }}>
           <Link to="/login">Retour à la connexion</Link>
         </p>
-      </div>
-    </main>
+      </AuthLayout>
   );
 }
