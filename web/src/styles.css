@@ -6247,3 +6247,58 @@ html {
     height: 38vh;
   }
 }
+
+/* Effet 3D de l'affiche (page de connexion) */
+.auth-poster {
+  perspective: 1200px;
+}
+.poster-tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --gx: 50%;
+  --gy: 50%;
+  --glare: 0;
+  --sx: 0px;
+  --sy: 24px;
+  position: relative;
+  border-radius: 10px;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+.auth-poster:hover .poster-tilt {
+  transition-duration: 0.12s; /* suit la souris de près, revient en douceur */
+}
+/* L'ombre glisse à l'opposé de l'inclinaison : sensation de relief. */
+.poster-tilt img {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.18),
+    var(--sx) var(--sy) 60px rgba(6, 12, 35, 0.45);
+  transition: box-shadow 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Reflet de lumière qui suit la souris. */
+.poster-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06) 35%, transparent 60%);
+  mix-blend-mode: soft-light;
+  opacity: var(--glare);
+  transition: opacity 0.4s ease;
+}
+@media (max-width: 900px) {
+  .poster-tilt {
+    border-radius: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster-tilt {
+    transform: none;
+    transition: none;
+  }
+  .poster-glare {
+    display: none;
+  }
+}
