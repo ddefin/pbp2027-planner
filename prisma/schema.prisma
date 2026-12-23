@@ -38,6 +38,7 @@ model User {
   brmParticipations      BrmParticipation[]
   brmDossiers            BrmDossier[]
   brmEquipes             BrmEquipeMembre[]
+  passkeys               Passkey[]
   webhookSubscriptions   WebhookSubscription[]
   groupMessages          GroupMessage[]
   sentDirectMessages     DirectMessage[]       @relation("DmSender")
@@ -778,4 +779,23 @@ model BrmEquipeMembre {
 
   @@unique([userId, catalogEventId])
   @@index([equipeId])
+}
+
+// Clé d'accès (WebAuthn / « passkey ») : connexion par Face ID, Touch ID, empreinte ou code
+// de l'appareil. La clé privée ne quitte jamais l'appareil ; on ne garde que la clé publique.
+model Passkey {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      Int       @default(0)
+  transports   String?
+  deviceType   String?
+  backedUp     Boolean   @default(false)
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
 }
