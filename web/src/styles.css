@@ -6483,3 +6483,18 @@ html {
   color: var(--bad);
   font-size: 13.5px;
 }
+
+/* Affiche animée : toile posée sur l'affiche fixe, en fondu une fois les calques chargés. */
+.poster-anim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.poster-anim.is-ready {
+  opacity: 1;
+}

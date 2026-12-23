@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { PosterTilt } from "./PosterTilt";
+import { PosterAnimation } from "./PosterAnimation";
 import afficheJpg from "../assets/affiche-pbp2027.jpg";
 import afficheWebp from "../assets/affiche-pbp2027.webp";
 
@@ -23,6 +24,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
               alt="Affiche officielle de Paris-Brest-Paris Randonneur 2027, 21e édition, du 22 au 26 août 2027"
             />
           </picture>
+          <PosterAnimation />
         </PosterTilt>
         <p className="auth-poster-credit">Affiche officielle · Audax Club Parisien</p>
       </aside>
