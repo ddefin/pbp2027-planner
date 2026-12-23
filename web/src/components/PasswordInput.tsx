@@ -10,13 +10,15 @@ export function PasswordInput({
   autoComplete,
   minLength = 10,
   required = true,
+  autoFocus = false,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
-  autoComplete: "current-password" | "new-password";
+  autoComplete: "current-password" | "current-password webauthn" | "new-password";
   minLength?: number;
   required?: boolean;
+  autoFocus?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const [caps, setCaps] = useState(false);
@@ -29,6 +31,7 @@ export function PasswordInput({
           id={id}
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
+          autoFocus={autoFocus}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

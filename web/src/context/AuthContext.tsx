@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { rememberUser } from "../lib/device";
 import { ApiError, getSession, logout as apiLogout, type SessionInfo } from "../api/auth";
 
 const USER_CACHE = "pbp.sessionUser";
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const session = await getSession();
       cacheUser(session);
+      rememberUser(session);
       setUser(session);
       setStatus("authenticated");
     } catch (err) {

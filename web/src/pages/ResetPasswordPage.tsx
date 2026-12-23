@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, resetPassword } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { connectionError } from "../lib/connectionError";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordInput } from "../components/PasswordInput";
 
@@ -33,7 +34,7 @@ export function ResetPasswordPage() {
       await resetPassword(token, password);
       navigate("/login", { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? (ERROR_MESSAGES[err.code] ?? "Une erreur est survenue.") : "Une erreur est survenue.");
+      setError((err instanceof ApiError ? ERROR_MESSAGES[err.code] : undefined) ?? connectionError(err) ?? "Une erreur est survenue.");
     } finally {
       setBusy(false);
     }

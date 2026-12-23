@@ -1,5 +1,6 @@
 import { WebAuthnError, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { ApiError } from "./auth";
+import { setPasskeyUsedHere } from "../lib/device";
 
 export interface Passkey {
   id: string;
@@ -36,7 +37,9 @@ export const listPasskeys = () => request<{ passkeys: Passkey[] }>("/auth/passke
 export async function addPasskey(name?: string): Promise<Passkey> {
   const { options } = await request<{ options: Parameters<typeof startRegistration>[0]["optionsJSON"] }>("/auth/passkeys/register/options", { method: "POST" });
   const response = await startRegistration({ optionsJSON: options });
-  return request<{ passkey: Passkey }>("/auth/passkeys/register/verify", { method: "POST", body: JSON.stringify({ response, ...(name ? { name } : {}) }) }).then((r) => r.passkey);
+  const { passkey } = await request<{ passkey: Passkey }>("/auth/passkeys/register/verify", { method: "POST", body: JSON.stringify({ response, ...(name ? { name } : {}) }) });
+  setPasskeyUsedHere(true);
+  return passkey;
 }
 
 export const renamePasskey = (id: string, name: string) => request<void>(`/auth/passkeys/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
@@ -50,4 +53,5 @@ export async function loginWithPasskey(autofill = false): Promise<void> {
   );
   const response = await startAuthentication({ optionsJSON: options, useBrowserAutofill: autofill });
   await request("/auth/passkeys/login/verify", { method: "POST", body: JSON.stringify({ flowId, response }) });
+  setPasskeyUsedHere(true);
 }

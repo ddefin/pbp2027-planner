@@ -6224,7 +6224,7 @@ html {
     gap: 10px;
   }
   .auth-poster img {
-    height: min(40vh, 420px);
+    height: min(29vh, 420px); /* le bouton « Se connecter » doit rester visible sans défiler */
     border-radius: 8px;
   }
   .auth-poster-credit {
@@ -6497,4 +6497,78 @@ html {
 }
 .poster-anim.is-ready {
   opacity: 1;
+}
+
+/* Connexion : appareil déjà connu, Face ID mis en avant ou discret, proposition d'activation */
+.auth-notme {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 14px 0 0;
+}
+.auth-links > * {
+  padding-block: 4px;
+}
+.auth-secondary {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 15px/1 var(--font-body);
+  cursor: pointer;
+}
+.auth-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.pk-login.is-first {
+  margin: 0 0 16px;
+  gap: 16px;
+}
+.pk-login-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.pk-offer {
+  text-align: center;
+}
+.pk-offer h1 {
+  margin-top: 14px;
+}
+.pk-offer-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.pk-later {
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  background: none;
+  color: var(--fg-muted);
+  font: 600 14px/1 var(--font-body);
+  cursor: pointer;
+}
+.pk-later:hover {
+  color: var(--fg);
 }

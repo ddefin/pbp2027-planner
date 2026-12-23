@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, forgotPassword } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { connectionError } from "../lib/connectionError";
 import { AuthLayout } from "../components/AuthLayout";
 
 // Le backend limite à 5 essais / 15 min par IP (voir src/routes/auth.ts) — un
@@ -14,6 +15,7 @@ export function ForgotPasswordPage() {
   const [done, setDone] = useState(false);
   const [notConfigured, setNotConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -41,6 +43,7 @@ export function ForgotPasswordPage() {
     e.preventDefault();
     if (cooldown > 0) return;
     setBusy(true);
+    setError(null);
     try {
       await forgotPassword(email);
       setDone(true);
@@ -51,6 +54,8 @@ export function ForgotPasswordPage() {
       // d'email envoyé.
       if (err instanceof ApiError && err.status === 503) {
         setNotConfigured(true);
+      } else if (connectionError(err)) {
+        setError(connectionError(err)); // rien n'est parti : ne pas faire croire à un e-mail envoyé
       } else {
         setDone(true);
         startCooldown();
@@ -116,6 +121,7 @@ export function ForgotPasswordPage() {
         </div>
         <form onSubmit={handleSubmit}>
           <h1>Mot de passe oublié</h1>
+          {error && <div className="error-banner" role="alert">{error}</div>}
           <p className="hint">Indique ton email, on t'envoie un lien pour choisir un nouveau mot de passe.</p>
           <div className="field">
             <label htmlFor="email">Email</label>
