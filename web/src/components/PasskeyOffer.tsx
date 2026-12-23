@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { addPasskey, isAlreadyRegistered, isCancelled } from "../api/passkeys";
 import { connectionError } from "../lib/connectionError";
@@ -8,6 +8,9 @@ import { biometryName, postponePasskeyOffer } from "../lib/device";
 export function PasskeyOffer({ prenom, onDone }: { prenom: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // La carte change sans changer de page : le focus sur le titre fait lire le nouveau contenu.
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
 
   async function activate() {
     setBusy(true);
@@ -27,12 +30,12 @@ export function PasskeyOffer({ prenom, onDone }: { prenom: string; onDone: () =>
       <span className="pk-offer-icon" aria-hidden="true">
         <Fingerprint size={30} />
       </span>
-      <h1>{prenom ? `Bonjour ${prenom}` : "Bonjour"}</h1>
+      <h1 ref={title} tabIndex={-1} style={{ outline: "none" }}>{prenom ? `Bonjour ${prenom}` : "Bonjour"}</h1>
       <p className="auth-lede">
         La prochaine fois, connecte-toi avec {biometryName()}, sans taper ton mot de passe. Il reste valable dans tous les cas.
       </p>
       {error && <div className="error-banner" role="alert">{error}</div>}
-      <button type="button" className="primary" onClick={activate} disabled={busy} autoFocus>
+      <button type="button" className="primary" onClick={activate} disabled={busy}>
         {busy ? "En attente de ton appareil…" : "Activer sur cet appareil"}
       </button>
       <button

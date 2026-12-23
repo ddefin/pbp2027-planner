@@ -13,7 +13,8 @@ import {
 // polling discret suffit, la messagerie (plus fréquente) a déjà le WebSocket.
 const POLL_INTERVAL_MS = 60_000;
 // Délai pendant lequel « Annuler » reste possible après avoir effacé une notification.
-const UNDO_MS = 5_000;
+// 10 s : le temps d'entendre le message et d'atteindre le bouton avec un lecteur d'écran.
+const UNDO_MS = 10_000;
 
 export function useNotifications() {
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);

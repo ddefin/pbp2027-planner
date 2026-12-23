@@ -26,17 +26,22 @@ export function Pieces({
   canRemove?: (file: DossierFile) => boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [done, setDone] = useState(""); // annoncé aux lecteurs d'écran
 
   async function send(list: File[]) {
     if (list.length === 0) return;
     setBusy("upload");
     setMessage(null);
+    setDone("Envoi en cours");
     try {
       for (const file of list) await onUpload(file);
+      setDone(list.length > 1 ? `${list.length} documents ajoutés` : `${list[0].name} ajouté`);
     } catch (err) {
+      setDone("");
       setMessage(uploadErrorMessage(err));
     } finally {
       setBusy(null);
@@ -50,6 +55,8 @@ export function Pieces({
     setMessage(null);
     try {
       await onRemove(file.id);
+      setDone(`${file.fileName} supprimé`);
+      dropRef.current?.focus();
     } catch {
       setMessage("Suppression impossible, réessaie.");
     } finally {
@@ -75,6 +82,9 @@ export function Pieces({
 
   return (
     <div className="dz-pieces">
+      <span className="sr-only" role="status">
+        {done}
+      </span>
       {files.length > 0 && (
         <ul className="dz-filelist">
           {files.map((file) => {
@@ -91,6 +101,7 @@ export function Pieces({
                     <button type="button" className="dz-chip-btn" disabled={busy !== null} onClick={() => handleAnalyse(file)}>
                       <Sparkles size={14} aria-hidden="true" />
                       {busy === `a-${file.id}` ? "Lecture…" : "Pré-remplir"}
+                      <span className="sr-only"> depuis {file.fileName}</span>
                     </button>
                   )}
                   {canRemove(file) && (
@@ -113,6 +124,7 @@ export function Pieces({
       )}
       <button
         type="button"
+        ref={dropRef}
         className={`dz-drop${over ? " is-over" : ""}`}
         disabled={busy === "upload"}
         onClick={() => inputRef.current?.click()}

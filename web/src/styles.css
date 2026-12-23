@@ -6572,3 +6572,17 @@ html {
 .pk-later:hover {
   color: var(--fg);
 }
+
+/* Contrastes ≥ 4,5:1 des petites étiquettes (Mon dossier) */
+.dz-vis.is-shared {
+  color: color-mix(in srgb, var(--d200, #3b82f6) 50%, var(--fg));
+}
+.dz-pill.is-ok {
+  color: color-mix(in srgb, var(--ok) 75%, var(--fg));
+}
+.dz-pill.is-todo {
+  color: color-mix(in srgb, var(--warn) 75%, var(--fg));
+}
+.dz-chip-btn {
+  color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+}
