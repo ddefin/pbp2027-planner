@@ -78,6 +78,14 @@ ni de mot de passe : l'interface le rappelle.
 
 **Équipe d'un brevet (`BrmEquipe`, `src/routes/brmEquipe.ts`).** Sur un brevet du calendrier, on peut inviter d'autres randonneurs (`POST /api/brm/cat-<id>/equipe/membres { userId }`, liste via `GET …/equipe/candidats`) ; l'invité reçoit une notification et accède au dossier du brevet même sans l'avoir encore choisi. L'équipe partage une case « Organisation » (`PUT …/equipe` : `rdvDate`, `rdvHeure`, `rdvLieu`, `departHeure`, `departAdresse`, `transport`, `notes`), modifiable par chaque membre, et les logements que leur créateur rend communs (`PUT …/dossier/hebergements/:id/partage { partage }`). Un logement commun est modifiable par l'équipe (`PUT …/equipe/hebergements/:id`, champs modifiés seulement), ses pièces sont visibles de tous ; chacun ne retire que celles qu'il a déposées (le créateur du logement peut tout retirer). Inscription, autres logements et autres documents restent privés. Quitter l'équipe (`DELETE …/equipe/membres/moi`) rend ses logements communs privés ; la dernière personne qui part supprime l'équipe. Une seule équipe par personne et par brevet, 8 membres au plus. L'interface n'envoie que les champs modifiés, pour ne pas écraser la saisie d'un coéquipier, et recharge la page au retour sur l'onglet quand rien n'est en cours de saisie.
 
+### Connexion par clé d'accès (Face ID / Touch ID)
+
+`src/routes/passkeys.ts` (WebAuthn, bibliothèque `@simplewebauthn`). Chaque membre active Face ID / Touch ID / empreinte dans « Mon profil » (`POST /api/auth/passkeys/register/options` puis `/verify`) ; ensuite, la page de connexion propose la clé dans le champ e-mail (remplissage automatique) et via le bouton « Se connecter avec Face ID / Touch ID » (`POST /api/auth/passkeys/login/options` puis `/verify`). Gestion : `GET /api/auth/passkeys`, `PATCH|DELETE /api/auth/passkeys/:id` (10 clés au plus).
+
+- Le serveur ne garde que la clé publique ; vérification de l'utilisateur (biométrie ou code) obligatoire ; défis à usage unique (5 min) ; compteur de signatures contrôlé (clé clonée refusée) ; même verrouillage, suspension et journal (`AuthEvent`) que le mot de passe ; notification de sécurité à chaque clé ajoutée. Le mot de passe reste valable.
+- Les clés sont liées au **domaine** : celui de `PUBLIC_URL` s'il est renseigné (recommandé : `https://pbp2027.lameteoducyclo.fr`), sinon celui de la requête (le proxy doit transmettre `X-Forwarded-Host` / `X-Forwarded-Proto`). Changer de domaine oblige chacun à réenregistrer ses clés.
+- Tests : `test/passkeys.test.ts` simule un appareil (vraie paire de clés P-256) et vérifie les attaques usuelles (rejeu, autre défi, compteur, sans vérification, autre compte, hameçonnage, compte suspendu, clé supprimée).
+
 ### Calendrier officiel ACP (partagé entre utilisateurs)
 
 | Méthode | Route | Description |

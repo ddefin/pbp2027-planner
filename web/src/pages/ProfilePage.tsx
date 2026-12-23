@@ -1,3 +1,4 @@
+import { PasskeysSection } from "../components/PasskeysSection";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../hooks/useProfile";
@@ -78,6 +79,9 @@ export function ProfilePage() {
       </CollapsibleSection>
       <CollapsibleSection title="Mot de passe" summary="Changer ton mot de passe">
         <PasswordSection />
+      </CollapsibleSection>
+      <CollapsibleSection title="Face ID / Touch ID" summary="Te connecter sans mot de passe">
+        <PasskeysSection />
       </CollapsibleSection>
       <CollapsibleSection title="Carnet de bord" summary="Matériel, nutrition, notes de brevet">
         <NotebookSection />

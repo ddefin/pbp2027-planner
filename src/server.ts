@@ -11,6 +11,7 @@ import websocket from "@fastify/websocket";
 import { prisma } from "./db.js";
 import { config } from "./config.js";
 import { authRoutes } from "./routes/auth.js";
+import { passkeyRoutes } from "./routes/passkeys.js";
 import { profileRoutes } from "./routes/profile.js";
 import { brmRoutes } from "./routes/brm.js";
 import { brmDossierRoutes } from "./routes/brmDossier.js";
@@ -78,6 +79,7 @@ export function buildServer() {
   app.register(
     async (api) => {
       api.register(authRoutes);
+      api.register(passkeyRoutes);
       api.register(profileRoutes);
       api.register(brmRoutes);
       api.register(brmDossierRoutes);
