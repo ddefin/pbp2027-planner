@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "../api/auth";
 import { DaysToPbp } from "../components/DaysToPbp";
+import { AuthLayout } from "../components/AuthLayout";
+import { PasswordInput } from "../components/PasswordInput";
 
 export function RegisterPage() {
   const navigate = useNavigate();
@@ -24,21 +26,18 @@ export function RegisterPage() {
 
   if (done) {
     return (
-      <main className="auth-shell">
-        <div className="auth-card">
+      <AuthLayout>
           <h1>Compte créé</h1>
           <p className="hint">Tu peux maintenant te connecter.</p>
           <button className="primary" onClick={() => navigate("/login")}>
             Aller à la connexion
           </button>
-        </div>
-      </main>
+        </AuthLayout>
     );
   }
 
   return (
-    <main className="auth-shell">
-      <div className="auth-card">
+    <AuthLayout>
         <div className="brand">
           PBP<span>2027</span>
           <DaysToPbp />
@@ -50,6 +49,7 @@ export function RegisterPage() {
             <input
               id="prenom"
               type="text"
+              autoComplete="given-name"
               required
               maxLength={60}
               value={prenom}
@@ -58,18 +58,11 @@ export function RegisterPage() {
           </div>
           <div className="field">
             <label htmlFor="email">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="password">Mot de passe (10 caractères min.)</label>
-            <input
-              id="password"
-              type="password"
-              required
-              minLength={10}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <PasswordInput id="password" autoComplete="new-password" value={password} onChange={setPassword} />
           </div>
           <button className="primary" type="submit" disabled={busy}>
             {busy ? "Création…" : "Créer le compte"}
@@ -78,7 +71,6 @@ export function RegisterPage() {
         <p className="hint" style={{ marginTop: 16 }}>
           Déjà un compte ? <Link to="/login">Se connecter</Link>
         </p>
-      </div>
-    </main>
+      </AuthLayout>
   );
 }
