@@ -1,3 +1,4 @@
+import { tabListKeys, tabStop } from "../lib/tabs";
 import { PasskeysSection } from "../components/PasskeysSection";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -52,11 +53,11 @@ export function ProfilePage() {
   };
   return (
     <div className="wrap">
-      <nav className="rb-tabs" role="tablist" aria-label="Sections du profil">
-        <button type="button" role="tab" id="pf-tab-compte" aria-selected={tab === "compte"} aria-controls="pf-panel-compte" className="rb-tab" onClick={() => go("compte")}>
+      <nav className="rb-tabs" role="tablist" onKeyDown={tabListKeys} aria-label="Sections du profil">
+        <button type="button" role="tab" id="pf-tab-compte" aria-selected={tab === "compte"} tabIndex={tabStop(tab === "compte")} aria-controls="pf-panel-compte" className="rb-tab" onClick={() => go("compte")}>
           👤 Compte
         </button>
-        <button type="button" role="tab" id="pf-tab-strava" aria-selected={tab === "strava"} aria-controls="pf-panel-strava" className="rb-tab" onClick={() => go("strava")}>
+        <button type="button" role="tab" id="pf-tab-strava" aria-selected={tab === "strava"} tabIndex={tabStop(tab === "strava")} aria-controls="pf-panel-strava" className="rb-tab" onClick={() => go("strava")}>
           🚴 Strava
         </button>
       </nav>
@@ -164,7 +165,7 @@ function ProfileSection() {
           {busy ? "Enregistrement…" : "Enregistrer"}
         </button>
         {saved && (
-          <span className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
+          <span role="status" className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
             Enregistré.
           </span>
         )}
@@ -251,7 +252,7 @@ function PasswordSection() {
           {busy ? "Changement…" : "Changer le mot de passe"}
         </button>
         {done && (
-          <span className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
+          <span role="status" className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
             Mot de passe changé.
           </span>
         )}
@@ -289,6 +290,7 @@ function NotebookSection() {
         Notes libres rien que pour toi — liste de matériel, plan de nutrition, points de vigilance pour le brevet...
       </p>
       <textarea
+        aria-label="Mes notes"
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={8}
@@ -309,7 +311,7 @@ function NotebookSection() {
           {busy ? "Enregistrement…" : "Enregistrer"}
         </button>
         {saved && (
-          <span className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
+          <span role="status" className="hint" style={{ marginLeft: 12, marginTop: 0, marginBottom: 0 }}>
             Enregistré.
           </span>
         )}

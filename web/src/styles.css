@@ -184,6 +184,7 @@ button.primary:disabled {
 }
 
 button.ghost {
+  min-height: 28px;
   background: none;
   border: 1px solid var(--line);
   color: var(--fg);
@@ -214,7 +215,7 @@ button.link {
 .error-banner {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent);
-  color: var(--bad);
+  color: color-mix(in srgb, var(--bad) 80%, var(--fg));
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
@@ -2715,6 +2716,8 @@ button.link {
   font-weight: 700;
 }
 .gb-links a {
+  min-height: 24px;
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
   display: inline-flex;
   align-items: center;
   gap: 4px;

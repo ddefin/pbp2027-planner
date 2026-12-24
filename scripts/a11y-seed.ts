@@ -48,7 +48,7 @@ const file = (fields: Record<string, string> = {}) => {
 };
 if (brm.ok) await api(`/brm/${brm.json.event?.id ?? brm.json.id}/parcours/upload`, a.cookie, "POST", file());
 await api("/pbp/routes", a.cookie, "POST", file({ kind: "provisoire", label: "Tracé provisoire" }));
-await api("/webhooks", a.cookie, "POST", { url: "https://example.com/hook", format: "generic", events: ["brm.homologue"] });
+await api("/webhooks", a.cookie, "POST", { url: "https://example.com/hook", format: "generic", events: ["meteo.vent_fort"] });
 
 const catalog = await api("/brm/catalog", a.cookie);
 const ev = catalog.json?.events?.find((e: { date: string }) => e.date > new Date().toISOString().slice(0, 10));

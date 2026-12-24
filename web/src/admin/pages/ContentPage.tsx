@@ -1,3 +1,4 @@
+import { tabListKeys, tabStop } from "../../lib/tabs";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FileText, Map as MapIcon, MessagesSquare, Route, Search, Trash2 } from "lucide-react";
@@ -119,9 +120,9 @@ export function ContentPage() {
   return (
     <>
       <PageHeader title="Contenus" description="Modérer ce qui est partagé avec le groupe. Les roadbooks restent privés et ne sont pas modérables." />
-      <div className="adm-tabs" role="tablist" aria-label="Type de contenu">
+      <div className="adm-tabs" role="tablist" onKeyDown={tabListKeys} aria-label="Type de contenu">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} className="adm-tab" onClick={() => setParams({ onglet: t.id }, { replace: true })}>
+          <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} tabIndex={tabStop(tab.id === t.id)} className="adm-tab" onClick={() => setParams({ onglet: t.id }, { replace: true })}>
             <t.icon size={16} aria-hidden="true" /> {t.label}
           </button>
         ))}

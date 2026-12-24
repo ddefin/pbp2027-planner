@@ -93,7 +93,7 @@ export function LiveMap({ points, model, now }: { points: TrackPoint[]; model: L
       const e = pointAtKm(points, model.estimate.km);
       L.circle([e.lat, e.lon], { radius: model.estimate.uncertaintyKm * 1000, color: accent, weight: 1.5, dashArray: "4 6", fillOpacity: 0.08 }).addTo(layer);
       L.marker([e.lat, e.lon], {
-        icon: L.divIcon({ className: "", html: '<span class="lv-ghost" aria-hidden="true"></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+        icon: L.divIcon({ className: "", html: '<span class="lv-ghost" aria-hidden="true"></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
         title: "Position estimée",
         keyboard: true,
       })

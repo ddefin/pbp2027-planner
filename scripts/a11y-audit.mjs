@@ -42,11 +42,15 @@ for (const [who, list] of [["anonyme", anon], ["membre", member]]) {
       await page.goto(BASE + path);
       await page.waitForTimeout(1500);
       for (const h of await page.locator('.disc-head[aria-expanded="false"], .dz-lodging-toggle[aria-expanded="false"], main button[aria-expanded="false"]:not([aria-haspopup])').all()) await h.click({ timeout: 800 }).catch(() => {});
+      await page.evaluate(() => scrollTo(0, 0)); // sinon la barre du haut recouvre un bouton
       await page.addScriptTag({ content: AXE });
       const violations = await page.evaluate(async () => {
         // @ts-expect-error axe injecté dans la page
         const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] } });
-        return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, first: v.nodes.slice(0, 3).map((n) => `${n.target.join(" ")} [${(n.any[0] ?? n.all[0] ?? n.none[0])?.message ?? ""}]`).join(" ; ") }));
+        // Repères de carte : leur place et leur taille sont imposées par la géographie (exception
+        // « essentiel » du critère 2.5.8) ; la même information est dans les tableaux.
+        for (const v of r.violations) if (v.id === "target-size") v.nodes = v.nodes.filter((n) => !document.querySelector(n.target[0])?.closest(".leaflet-marker-pane"));
+        return r.violations.filter((v) => v.nodes.length).map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, first: v.nodes.slice(0, 3).map((n) => `${n.target.join(" ")} [${(n.any[0] ?? n.all[0] ?? n.none[0])?.message ?? ""}]`).join(" ; ") }));
       });
       const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       serious += bad.length;

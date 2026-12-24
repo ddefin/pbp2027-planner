@@ -73,7 +73,7 @@ function BrmCard({
           type="button"
           onClick={handleDelete}
           disabled={busy}
-          aria-label="Supprimer"
+          aria-label={`Supprimer le BRM ${event.distance} km de ${event.lieu}`}
           style={{ background: "none", border: "none", color: "var(--fg-muted)", cursor: "pointer", fontSize: 16, lineHeight: 1 }}
         >
           ×
@@ -81,6 +81,7 @@ function BrmCard({
       </div>
 
       <select
+        aria-label={`Statut du BRM ${event.distance} km de ${event.lieu}`}
         value={event.status}
         disabled={busy}
         onChange={(e) => handleStatusChange(e.target.value as BrmStatus)}

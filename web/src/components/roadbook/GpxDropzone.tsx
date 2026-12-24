@@ -24,6 +24,7 @@ export function GpxDropzone({ onFile, busy }: { onFile: (file: File) => void; bu
   }
 
   return (
+    <>
     <div
       className={`dropzone${over ? " is-over" : ""}`}
       onDragOver={(e) => {
@@ -35,7 +36,12 @@ export function GpxDropzone({ onFile, busy }: { onFile: (file: File) => void; bu
       onClick={() => !busy && inputRef.current?.click()}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && inputRef.current?.click()}
+      aria-disabled={busy}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault(); // Espace ne doit pas faire défiler la page
+        if (!busy) inputRef.current?.click();
+      }}
     >
       <div className="dropzone-icon" aria-hidden="true">
         🗺️
@@ -44,7 +50,6 @@ export function GpxDropzone({ onFile, busy }: { onFile: (file: File) => void; bu
       <div className="hint" style={{ margin: 0 }}>
         ou touche pour choisir un fichier · trace exportée d'OpenRunner, Komoot, RideWithGPS, Garmin… (25 Mo max)
       </div>
-      {error && <div className="error-banner" role="alert" style={{ marginTop: 10 }}>{error}</div>}
       <input
         ref={inputRef}
         type="file"
@@ -56,5 +61,7 @@ export function GpxDropzone({ onFile, busy }: { onFile: (file: File) => void; bu
         }}
       />
     </div>
+    {error && <div className="error-banner" role="alert" style={{ marginTop: 10 }}>{error}</div>}
+    </>
   );
 }

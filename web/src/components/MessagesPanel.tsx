@@ -184,7 +184,7 @@ function MessageContent({ message, fileUrl }: { message: { kind: string; text: s
     }
     return (
       <a href={url} target="_blank" rel="noreferrer" className="file-attachment-link" title={message.fileName} style={{ color: "inherit" }}>
-        <span>📎</span>
+        <span aria-hidden="true">📎</span>
         <span className="fname">{message.fileName}</span>
       </a>
     );
@@ -241,11 +241,11 @@ function Composer({
 
   return (
     <div className="chat-input">
-      <button type="button" className="chat-icon-btn" title="Joindre un fichier" onClick={() => fileInputRef.current?.click()} disabled={disabled || busy}>
+      <button type="button" className="chat-icon-btn" title="Joindre un fichier" aria-label="Joindre un fichier" onClick={() => fileInputRef.current?.click()} disabled={disabled || busy}>
         📎
       </button>
       <input ref={fileInputRef} type="file" hidden onChange={handleFileChange} />
-      <button type="button" className="chat-icon-btn" title="Partager ma position" onClick={handleShareLocation} disabled={disabled || busy}>
+      <button type="button" className="chat-icon-btn" title="Partager ma position" aria-label="Partager ma position" onClick={handleShareLocation} disabled={disabled || busy}>
         📍
       </button>
       <input
@@ -254,6 +254,7 @@ function Composer({
         onKeyDown={(e) => {
           if (e.key === "Enter") onSend();
         }}
+        aria-label="Écrire un message"
         placeholder="Écrire un message…"
         disabled={disabled}
       />
@@ -262,6 +263,26 @@ function Composer({
       </button>
     </div>
   );
+}
+
+// Annonce au lecteur d'écran les messages REÇUS pendant que la conversation est ouverte
+// (jamais l'historique au chargement, ni ses propres messages).
+function useIncoming(messages: { id: string; text: string; kind: string }[], isMine: (i: number) => boolean, who: (i: number) => string): string {
+  const seen = useRef<string | null>(null);
+  const [spoken, setSpoken] = useState("");
+  const last = messages.length - 1;
+  const lastId = messages[last]?.id ?? null;
+  useEffect(() => {
+    const first = seen.current === null;
+    if (lastId === null || lastId === seen.current) return;
+    const known = first || messages.some((m) => m.id === seen.current); // sinon : message effacé
+    seen.current = lastId;
+    if (first || !known || isMine(last)) return;
+    const m = messages[last];
+    setSpoken(`${who(last)} : ${m.kind === "file" ? "fichier joint" : m.kind === "location" ? "position partagée" : m.text}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastId]);
+  return spoken;
 }
 
 function ChatThread({
@@ -292,6 +313,8 @@ function ChatThread({
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
+  const spoken = useIncoming(messages, (i) => messages[i].who === myName, (i) => messages[i].who);
+
   function handleSend() {
     const text = draft.trim();
     if (!text) return;
@@ -306,7 +329,10 @@ function ChatThread({
           {title} {status !== "open" && <span className="hint" style={{ margin: 0 }}>· {status === "connecting" ? "connexion…" : "déconnecté"}</span>}
         </span>
       </div>
-      <div className="chat-msgs" ref={scrollRef}>
+      <span className="sr-only" role="status">
+        {spoken}
+      </span>
+      <div className="chat-msgs" ref={scrollRef} tabIndex={0} role="region" aria-label="Messages">
         {messages.map((m) => {
           const mine = m.who === myName;
           return (
@@ -315,7 +341,7 @@ function ChatThread({
                 <Avatar name={m.who} avatar={m.avatar} size={20} />
                 {m.who}
                 {mine && (
-                  <button type="button" className="msg-delete" title="Supprimer" onClick={() => onDelete(m.id)}>
+                  <button type="button" className="msg-delete" title="Supprimer" aria-label={`Supprimer mon message : ${m.text}`} onClick={() => onDelete(m.id)}>
                     ×
                   </button>
                 )}
@@ -362,6 +388,8 @@ function DmThread({
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
+  const spoken = useIncoming(messages, (i) => messages[i].fromUserId !== peerId, () => title);
+
   function handleSend() {
     const text = draft.trim();
     if (!text) return;
@@ -379,16 +407,20 @@ function DmThread({
           {title} {status !== "open" && <span className="hint" style={{ margin: 0 }}>· {status === "connecting" ? "connexion…" : "déconnecté"}</span>}
         </span>
       </div>
-      <div className="chat-msgs" ref={scrollRef}>
+      <span className="sr-only" role="status">
+        {spoken}
+      </span>
+      <div className="chat-msgs" ref={scrollRef} tabIndex={0} role="region" aria-label="Messages">
         {messages.map((m) => {
           // Expéditeur ≠ l'interlocuteur ⇒ c'est un message qu'on a envoyé soi-même.
           const mine = m.fromUserId !== peerId;
           return (
             <div className={`msg${mine ? " me" : ""}`} key={m.id}>
               <div className="bubble">
+                <span className="sr-only">{mine ? "Toi : " : `${title} : `}</span>
                 <MessageContent message={m} fileUrl={fileUrl} />
                 {mine && (
-                  <button type="button" className="msg-delete" title="Supprimer" onClick={() => onDelete(m.id)}>
+                  <button type="button" className="msg-delete" title="Supprimer" aria-label={`Supprimer mon message : ${m.text}`} onClick={() => onDelete(m.id)}>
                     ×
                   </button>
                 )}
