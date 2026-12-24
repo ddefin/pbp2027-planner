@@ -1,8 +1,7 @@
 # Accessibilité (VoiceOver, clavier, malvoyants)
 
 Objectif : un site utilisable avec un lecteur d'écran (VoiceOver sur iPhone et Mac), au clavier seul et avec une
-vue réduite — référence WCAG 2.2 niveau AA. La console d'administration et la page Webhooks (réservées aux
-administrateurs) ne sont pas dans le périmètre.
+vue réduite — référence WCAG 2.2 niveau AA. Toutes les pages sont concernées, administration comprise.
 
 ## Règles appliquées
 - **Structure** : un titre H1 par page (lu au changement de page), régions `header` / `nav` / `main`, lien
@@ -23,9 +22,16 @@ administrateurs) ne sont pas dans le périmètre.
   toujours écrits, coche sur les contrôles passés). Focus clavier toujours visible.
 
 ## Contrôle automatique
-`scripts/a11y-audit.mjs` (axe-core) parcourt les pages principales en mobile, bureau et thème sombre, contre un
-serveur local de test ; voir l'en-tête du script pour l'installation des outils. Il n'est pas dans la CI GitHub
-(pas de navigateur) : à lancer après une modification visuelle importante.
+`scripts/a11y-audit.mjs` parcourt toutes les pages (mobile, bureau, thème sombre) avec axe-core, vérifie que les
+onglets répondent aux flèches et que rien ne déborde à 320 px (zoom de 400 %). GitHub le lance à chaque pull request
+qui touche `web/` (`.github/workflows/accessibilite.yml`), contre une vraie instance remplie par
+`scripts/demo-live.ts` puis `scripts/a11y-seed.ts`. Un outil automatique ne voit qu'une partie des problèmes : le test
+VoiceOver ci-dessous reste nécessaire.
+
+## Règles pour les nouveaux écrans
+- Onglets : `tabListKeys` et `tabStop` (`web/src/lib/tabs.ts`).
+- Message qui apparaît : zone `role="status"` déjà présente dans la page, dont seul le texte change.
+- Après une suppression : replacer le focus sur le titre de la section.
 
 ## Tester avec VoiceOver (10 minutes)
 **iPhone** : Réglages → Accessibilité → VoiceOver (ou triple-clic sur le bouton latéral si le raccourci est réglé).

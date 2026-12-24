@@ -92,7 +92,7 @@ export function DataTable<T>({
                         {active ? dir === "asc" ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" /> : <ArrowUpDown size={13} aria-hidden="true" />}
                       </button>
                     ) : (
-                      c.header
+                      c.header || <span className="adm-sr">Actions</span>
                     )}
                   </th>
                 );

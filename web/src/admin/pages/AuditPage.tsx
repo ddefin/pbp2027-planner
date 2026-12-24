@@ -1,3 +1,4 @@
+import { tabListKeys, tabStop } from "../../lib/tabs";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { KeyRound, ScrollText, Search } from "lucide-react";
@@ -129,11 +130,11 @@ export function AuditPage() {
   return (
     <>
       <PageHeader title="Journaux d'audit" description="Qui a fait quoi, sur quoi, et quand. Le journal des actions d'administration ne peut être ni modifié ni effacé." />
-      <div className="adm-tabs" role="tablist" aria-label="Journal affiché">
-        <button type="button" role="tab" aria-selected={tab === "admin"} className="adm-tab" onClick={() => setParams({}, { replace: true })}>
+      <div className="adm-tabs" role="tablist" onKeyDown={tabListKeys} aria-label="Journal affiché">
+        <button type="button" role="tab" aria-selected={tab === "admin"} tabIndex={tabStop(tab === "admin")} className="adm-tab" onClick={() => setParams({}, { replace: true })}>
           <ScrollText size={16} aria-hidden="true" /> Actions d'administration
         </button>
-        <button type="button" role="tab" aria-selected={tab === "comptes"} className="adm-tab" onClick={() => setParams({ onglet: "comptes" }, { replace: true })}>
+        <button type="button" role="tab" aria-selected={tab === "comptes"} tabIndex={tabStop(tab === "comptes")} className="adm-tab" onClick={() => setParams({ onglet: "comptes" }, { replace: true })}>
           <KeyRound size={16} aria-hidden="true" /> Connexions et mots de passe
         </button>
       </div>

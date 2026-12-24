@@ -73,7 +73,7 @@ export function Topbar({ collapsed, onToggleCollapse, onOpenMobile, onOpenSearch
       </button>
       <Breadcrumbs />
       <div className="adm-topbar-right">
-        <button type="button" className="adm-search-btn" onClick={onOpenSearch} aria-label="Rechercher (raccourci Ctrl+K)">
+        <button type="button" className="adm-search-btn" onClick={onOpenSearch} aria-label={`Rechercher… ${isMac ? "⌘" : "Ctrl"} K`}>
           <Search size={16} aria-hidden="true" />
           <span className="adm-search-label">Rechercher…</span>
           <kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>

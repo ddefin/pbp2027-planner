@@ -1,3 +1,4 @@
+import { tabListKeys, tabStop } from "../../lib/tabs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TrackPoint } from "../../api/brmCatalog";
 import type { PbpControl, RouteWaypoint } from "../../api/pbpRoutes";
@@ -226,14 +227,14 @@ export function RoadbookView({
         </div>
       </section>
 
-      <nav className="rb-tabs no-print" role="tablist" aria-label="Sections du roadbook" ref={tabsRef}>
+      <nav className="rb-tabs no-print" role="tablist" onKeyDown={tabListKeys} aria-label="Sections du roadbook" ref={tabsRef}>
         {available.map((id) => (
           <button
             key={id}
             id={`rb-tab-${id}`}
             type="button"
             role="tab"
-            aria-selected={tab === id}
+            aria-selected={tab === id} tabIndex={tabStop(tab === id)}
             aria-controls={`rb-panel-${id}`}
             className="rb-tab"
             onClick={() => goTo(id)}

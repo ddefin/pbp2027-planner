@@ -1,0 +1,42 @@
+name: Accessibilité
+
+# Audit axe-core (WCAG 2.2 AA) et clavier de toutes les pages, contre une vraie instance de
+# l'application avec une base de test. Voir docs/ACCESSIBILITE.md.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["web/**", "scripts/a11y-*", ".github/workflows/accessibilite.yml"]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: file:/tmp/a11y.db
+      MFA_ENCRYPTION_KEY: "abababababababababababababababababababababababababababababababab"
+      COOKIE_SECURE: "false"
+      UPLOADS_DIR: /tmp/a11y-uploads
+      BASE: http://localhost:3001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci && npx prisma generate && npm run build
+      - run: npm ci && npm run build
+        working-directory: web
+      - name: Installe le navigateur et axe-core
+        run: npm install --no-save playwright axe-core && npx playwright install --with-deps chromium
+      - name: Démarre l'application avec des données de test
+        run: |
+          npx prisma generate && npx prisma migrate deploy
+          (node dist/server.js > /tmp/server.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf -o /dev/null $BASE/login && break; sleep 1; done
+          npx tsx scripts/demo-live.ts
+          npx tsx scripts/a11y-seed.ts | tee /tmp/seed.txt
+          grep -E '^[A-Z_]+=' /tmp/seed.txt >> "$GITHUB_ENV"
+      - name: Audit
+        run: node scripts/a11y-audit.mjs
+      - if: failure()
+        run: tail -40 /tmp/server.log

@@ -1,3 +1,4 @@
+import { tabListKeys, tabStop } from "../../lib/tabs";
 import { CalendarDays, Users, X } from "lucide-react";
 import type { Member } from "./model";
 import { GROUP_DISTANCES } from "./model";
@@ -34,11 +35,11 @@ export function FilterBar({
   return (
     <div className="gb-bar" role="region" aria-label="Filtres des BRM du groupe">
       <div className="gb-bar-row">
-        <div className="gb-tabs" role="tablist" aria-label="Affichage">
-          <button type="button" role="tab" aria-selected={view === "chrono"} className="gb-tab" onClick={() => onView("chrono")}>
+        <div className="gb-tabs" role="tablist" onKeyDown={tabListKeys} aria-label="Affichage">
+          <button type="button" role="tab" aria-selected={view === "chrono"} tabIndex={tabStop(view === "chrono")} className="gb-tab" onClick={() => onView("chrono")}>
             <CalendarDays size={15} aria-hidden="true" /> Chronologie
           </button>
-          <button type="button" role="tab" aria-selected={view === "membres"} className="gb-tab" onClick={() => onView("membres")}>
+          <button type="button" role="tab" aria-selected={view === "membres"} tabIndex={tabStop(view === "membres")} className="gb-tab" onClick={() => onView("membres")}>
             <Users size={15} aria-hidden="true" /> Par randonneur
           </button>
         </div>
