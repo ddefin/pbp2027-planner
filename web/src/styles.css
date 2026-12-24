@@ -6589,3 +6589,15 @@ html {
 .dz-chip-btn {
   color: color-mix(in srgb, var(--accent) 70%, var(--fg));
 }
+
+/* Étiquettes de statut d'un BRM : texte ≥ 4,5:1 dans les deux thèmes */
+.pill.a-venir,
+.pill.prevu {
+  color: color-mix(in srgb, var(--fg-muted) 70%, var(--fg));
+}
+.pill.inscrit {
+  color: color-mix(in srgb, var(--warn) 70%, var(--fg));
+}
+.pill.fait {
+  color: color-mix(in srgb, var(--ok) 70%, var(--fg));
+}
