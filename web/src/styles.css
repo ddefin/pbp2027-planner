@@ -6589,3 +6589,8 @@ html {
 .dz-chip-btn {
   color: color-mix(in srgb, var(--accent) 70%, var(--fg));
 }
+
+/* Étiquette de statut : texte ≥ 4,5:1 aussi en thème sombre */
+.pill.a-venir {
+  color: color-mix(in srgb, var(--fg-muted) 70%, var(--fg));
+}
