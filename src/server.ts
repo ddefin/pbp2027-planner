@@ -8,7 +8,7 @@ import staticFiles from "@fastify/static";
 import compress from "@fastify/compress";
 import { constants as zlibConstants } from "node:zlib";
 import websocket from "@fastify/websocket";
-import { prisma } from "./db.js";
+import { enableWal, prisma } from "./db.js";
 import { config } from "./config.js";
 import { authRoutes } from "./routes/auth.js";
 import { passkeyRoutes } from "./routes/passkeys.js";
@@ -146,6 +146,9 @@ export function buildServer() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const app = buildServer();
+  await enableWal()
+    .then((mode) => mode !== "wal" && app.log.warn(`base de données : mode ${mode} au lieu de wal`))
+    .catch((err) => app.log.warn(err, "mode WAL non activé"));
   app
     .listen({ port: config.port, host: "0.0.0.0" })
     .catch((err) => {

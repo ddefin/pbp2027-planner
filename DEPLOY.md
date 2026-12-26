@@ -180,6 +180,12 @@ sudo BACKUP_DIR=/volume1/homes/admin/pbp2027-backups sh scripts/backup.sh
 Vérifie ensuite que `/volume1/homes/admin/pbp2027-backups/` est bien inclus dans tes sauvegardes
 NAS existantes (Hyper Backup), pour avoir une copie hors du NAS lui-même.
 
+La base fonctionne en mode WAL : à côté de `prod.db`, les fichiers `prod.db-wal` et
+`prod.db-shm` en font partie. Ne les supprime jamais pendant que l'application tourne, et
+ne copie pas `prod.db` seul (utilise `scripts/backup.sh`). Pour **restaurer** une
+sauvegarde : arrête le conteneur, mets de côté ces trois fichiers, puis décompresse la
+sauvegarde sous le nom `prod.db` avant de redémarrer.
+
 ## 5. Déploiement
 
 Le workflow `.github/workflows/tests.yml` fait tourner les tests sur chaque push,
