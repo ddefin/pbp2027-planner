@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { PosterTilt } from "./PosterTilt";
 import { PosterAnimation } from "./PosterAnimation";
 import afficheJpg from "../assets/affiche-pbp2027.jpg";
+import afficheFlou from "../assets/affiche-flou.webp"; // 60 × 85 px : elle est très floutée, inutile d'en charger une grande
 import afficheWebp from "../assets/affiche-pbp2027.webp";
 
 // Mise en page commune des pages d'accès (connexion, inscription, mot de passe) : l'affiche
@@ -12,7 +13,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <main className="auth-split">
       {/* Affiche nette au premier plan, et floutée en fond pour que le panneau prenne
           exactement ses couleurs, quel que soit le format d'écran. */}
-      <aside className="auth-poster" ref={posterArea} style={{ ["--poster" as string]: `url(${afficheJpg})` }}>
+      <aside className="auth-poster" ref={posterArea} style={{ ["--poster" as string]: `url(${afficheFlou})` }}>
         <PosterTilt area={posterArea}>
           <picture>
             <source srcSet={afficheWebp} type="image/webp" />
