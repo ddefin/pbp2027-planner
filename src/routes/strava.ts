@@ -142,7 +142,7 @@ export async function stravaRoutes(app: FastifyInstance) {
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
     const acc = await prisma.stravaAccount.findUnique({ where: { userId: user.id } });
     if (!acc) return reply.code(404).send({ error: "not_connected" });
-    const [list, efforts, withTrophies, analysed] = await Promise.all([
+    const [list, efforts, withTrophies, analysed, failed] = await Promise.all([
       prisma.stravaActivity.findMany({
         where: { userId: user.id },
         select: { id: true, name: true, startLocal: true, distanceM: true, movingSec: true, elapsedSec: true, elevationM: true, maxSpeedMs: true },
@@ -150,6 +150,7 @@ export async function stravaRoutes(app: FastifyInstance) {
       prisma.stravaSegmentEffort.findMany({ where: { userId: user.id } }),
       prisma.stravaActivity.count({ where: { userId: user.id, achievementCount: { gt: 0 } } }),
       prisma.stravaActivity.count({ where: { userId: user.id, achievementCount: { gt: 0 }, detailFetchedAt: { not: null } } }),
+      prisma.stravaActivity.count({ where: { userId: user.id, achievementCount: { gt: 0 }, detailFetchedAt: null, detailTries: { gt: 0 } } }),
     ]);
     const seasonStart = new Date(`${parisParts(new Date()).date.slice(0, 4)}-01-01T00:00:00Z`);
     // Records et trophées : tout l'historique stocké (rattrapé en tâche de fond). Défis
@@ -162,7 +163,7 @@ export async function stravaRoutes(app: FastifyInstance) {
       allTime: acc.allTimeStats ? (JSON.parse(acc.allTimeStats) as AllTimeStats) : null,
       challenges: brevetChallenges(list.filter((a) => a.startLocal >= recentFrom)),
       trophies: trophies(efforts, seasonStart),
-      segments: { analysed, total: withTrophies, syncing: isSyncing(user.id) },
+      segments: { analysed, failed, total: withTrophies, syncing: isSyncing(user.id) },
       history: {
         done: Boolean(acc.historyDoneAt),
         oldestLoaded: oldest ? oldest.toISOString().slice(0, 10) : null,
