@@ -8,7 +8,7 @@ import { DaysToPbp } from "../components/DaysToPbp";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordInput } from "../components/PasswordInput";
 import { PasskeyOffer } from "../components/PasskeyOffer";
-import { isCancelled, listPasskeys, loginWithPasskey } from "../api/passkeys";
+import { isCancelled, loginWithPasskey } from "../api/passkeys";
 import { connectionError } from "../lib/connectionError";
 import { biometryName, forgetDevice, lastUser, passkeyOfferPostponed, passkeyUsedHere, setPasskeyUsedHere } from "../lib/device";
 
@@ -58,18 +58,33 @@ export function LoginPage() {
   }
 
   // Proposer Face ID après une connexion par mot de passe : seulement si l'appareil le gère,
-  // si le compte n'a encore aucune clé, et si on n'a pas répondu « Plus tard » ce mois-ci.
+  // si aucune clé n'y a encore servi (une clé sur le Mac n'aide pas forcément l'iPhone), et si
+  // on n'a pas répondu « Plus tard » ce mois-ci.
   async function shouldOffer(): Promise<boolean> {
-    if (!passkeys || passkeyOfferPostponed()) return false;
+    if (!passkeys || passkeyUsedHere() || passkeyOfferPostponed()) return false;
     try {
-      return (await platformAuthenticatorIsAvailable()) && (await listPasskeys()).length === 0;
+      return await platformAuthenticatorIsAvailable();
     } catch {
       return false;
     }
   }
 
-  function showPasskeyError(err: unknown) {
-    if (isCancelled(err)) return;
+  function showPasskeyError(err: unknown, byClick = false) {
+    if (isCancelled(err)) {
+      // Le navigateur ne dit pas si la personne a annulé ou si aucune clé n'existe ici : on
+      // explique les deux, plutôt que de ne rien afficher.
+      if (byClick)
+        setError(
+          passkeyUsedHere()
+            ? "Connexion annulée. Réessaie, ou utilise ton mot de passe."
+            : `Aucune clé utilisée. Si tu n'as pas encore activé ${biometryName()} sur cet appareil, connecte-toi avec ton mot de passe : on te proposera de l'activer juste après.`,
+        );
+      return;
+    }
+    if ((err as Error | undefined)?.name === "SecurityError" || (err as { code?: string } | undefined)?.code === "ERROR_INVALID_RP_ID") {
+      setError("Les clés d'accès sont mal configurées sur le serveur (PUBLIC_URL). Utilise ton mot de passe et préviens l'administrateur.");
+      return;
+    }
     if (err instanceof ApiError && err.code === "unknown_passkey") {
       setPasskeyUsedHere(false);
       setPasskeyFirst(false);
@@ -106,7 +121,7 @@ export function LoginPage() {
       await loginWithPasskey();
       await done();
     } catch (err) {
-      showPasskeyError(err);
+      showPasskeyError(err, true);
     } finally {
       setBusy(false);
     }
