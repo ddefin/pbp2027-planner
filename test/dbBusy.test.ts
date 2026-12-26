@@ -29,7 +29,9 @@ it("allonge l'attente sans écraser un réglage existant", () => {
 it("écrit pendant qu'une lecture longue est en cours (mode WAL)", async () => {
   expect(await db.enableWal()).toBe("wal");
   // Lecture ouverte par une autre connexion, comme pendant la sauvegarde.
-  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  // (node:sqlite n'est pas connu de cette version de @types/node : type minimal ici.)
+  type Reader = { exec(sql: string): void; close(): void; prepare(sql: string): { get(): unknown } };
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as unknown as { DatabaseSync: new (path: string) => Reader };
   const reader = new DatabaseSync(file);
   const count = () => (reader.prepare("SELECT count(*) AS n FROM User").get() as { n: number }).n;
   reader.exec("BEGIN");
