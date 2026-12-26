@@ -1,7 +1,23 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { compression } from "vite-plugin-compression2";
+
+// Polices visibles dès le premier affichage : demandées avec la page, sans attendre le
+// JavaScript et la feuille de style. Le texte ne « saute » plus à leur arrivée.
+const FIRST_FONTS = /^assets\/(source-sans-3-latin-(400|700)|oswald-latin-700|jetbrains-mono-latin-500)-normal-[\w-]+\.woff2$/;
+function preloadFonts(): Plugin {
+  return {
+    name: "preload-fonts",
+    transformIndexHtml: {
+      order: "post",
+      handler: (_html, ctx) =>
+        Object.keys(ctx.bundle ?? {})
+          .filter((f) => FIRST_FONTS.test(f))
+          .map((f) => ({ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `/${f}` }, injectTo: "head" as const })),
+    },
+  };
+}
 
 // En dev, le front (5173) et l'API (3001) sont deux origines distinctes :
 // le proxy évite le CORS et garde les requêtes same-origin pour le cookie de session.
@@ -24,6 +40,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    preloadFonts(),
     // Versions .br et .gz prêtes à servir (voir preCompressed dans src/server.ts) : le
     // NAS ne compresse pas les fichiers à chaque requête.
     compression({ algorithms: ["brotliCompress", "gzip"], threshold: 1024, exclude: [/\.(png|woff2|br|gz)$/] }),
