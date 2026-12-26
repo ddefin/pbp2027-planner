@@ -1,4 +1,4 @@
-import { WebAuthnError, startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { WebAuthnAbortService, WebAuthnError, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { ApiError } from "./auth";
 import { setPasskeyUsedHere } from "../lib/device";
 
@@ -46,11 +46,25 @@ export const renamePasskey = (id: string, name: string) => request<void>(`/auth/
 export const deletePasskey = (id: string) => request<void>(`/auth/passkeys/${id}`, { method: "DELETE" });
 
 // Connexion. `autofill` : proposée par le clavier / le champ e-mail (iPhone, Chrome…) sans clic.
+let clicked = false; // un appui sur le bouton est en cours : il a priorité sur l'autoremplissage
 export async function loginWithPasskey(autofill = false): Promise<void> {
+  if (autofill) return authenticate(true);
+  clicked = true;
+  // Libère tout de suite la demande d'autoremplissage : iOS n'en accepte qu'une à la fois.
+  WebAuthnAbortService.cancelCeremony();
+  try {
+    await authenticate(false);
+  } finally {
+    clicked = false;
+  }
+}
+
+async function authenticate(autofill: boolean): Promise<void> {
   const { options, flowId } = await request<{ options: Parameters<typeof startAuthentication>[0]["optionsJSON"]; flowId: string }>(
     "/auth/passkeys/login/options",
     { method: "POST" },
   );
+  if (autofill && clicked) throw new DOMException("Remplacé par un appui sur le bouton", "AbortError");
   const response = await startAuthentication({ optionsJSON: options, useBrowserAutofill: autofill });
   await request("/auth/passkeys/login/verify", { method: "POST", body: JSON.stringify({ flowId, response }) });
   setPasskeyUsedHere(true);
