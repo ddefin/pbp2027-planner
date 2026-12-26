@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { prisma } from "../db.js";
+import { isDbBusy, prisma, retryWhenBusy } from "../db.js";
 import { config } from "../config.js";
 import { decryptSecret, encryptSecret } from "./secretCrypto.js";
 import { estimateLoad, estimateZone, type AthleteSettings } from "./stravaMetrics.js";
@@ -103,10 +103,9 @@ export async function validAccessToken(userId: string, now = Date.now()): Promis
     }
     throw err;
   });
-  await prisma.stravaAccount.update({
-    where: { userId },
-    data: { accessToken: encryptSecret(t.access_token), refreshToken: encryptSecret(t.refresh_token), expiresAt: new Date(t.expires_at * 1000) },
-  });
+  // Le nouveau refresh_token remplace l'ancien chez Strava : le perdre obligerait à se reconnecter.
+  const data = { accessToken: encryptSecret(t.access_token), refreshToken: encryptSecret(t.refresh_token), expiresAt: new Date(t.expires_at * 1000) };
+  await retryWhenBusy(() => prisma.stravaAccount.update({ where: { userId }, data }));
   return t.access_token;
 }
 
@@ -473,6 +472,12 @@ export async function backfillAll(budget = BACKFILL_BUDGET_PER_HOUR, stop: () =>
   return budget - left;
 }
 
+export function syncErrorMessage(err: unknown): string {
+  if (err instanceof StravaError) return err.message;
+  if (isDbBusy(err)) return "Le serveur était occupé. Rien n'est perdu : relance la synchronisation dans quelques minutes.";
+  return "La synchronisation n'a pas abouti. Réessaie dans quelques minutes.";
+}
+
 // Comptes en cours de synchronisation (une seule instance du serveur) : l'interface s'en
 // sert pour savoir s'il faut encore attendre des données.
 const syncing = new Set<string>();
@@ -501,7 +506,9 @@ export async function syncAccount(userId: string, opts: { force?: boolean; now?:
     await prisma.stravaAccount.update({ where: { userId }, data: { lastSyncAt: now, lastSyncError: null } });
     return { ok: true, synced: rides.length };
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erreur inconnue";
+    const message = syncErrorMessage(err);
+    // Le détail technique va dans le journal du serveur, jamais à l'écran.
+    if (!(err instanceof StravaError)) console.error("[strava] synchronisation :", err);
     await prisma.stravaAccount.update({ where: { userId }, data: { lastSyncAt: now, lastSyncError: message } }).catch(() => undefined);
     return { ok: false, synced: 0, error: message };
   } finally {
