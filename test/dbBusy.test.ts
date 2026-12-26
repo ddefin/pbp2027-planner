@@ -7,17 +7,15 @@ import { PrismaClient } from "@prisma/client";
 
 const file = join(process.cwd(), "prisma", `test-${randomUUID()}.db`);
 let db: typeof import("../src/db.js");
-let other: PrismaClient;
 
 beforeAll(async () => {
   process.env.DATABASE_URL = `file:${file}`;
+  process.env.MFA_ENCRYPTION_KEY = "0".repeat(64);
   execSync("npx prisma migrate deploy", { env: process.env, stdio: "ignore" });
   db = await import("../src/db.js");
-  other = new PrismaClient({ datasourceUrl: `file:${file}` });
 });
 
 afterAll(async () => {
-  await other?.$disconnect();
   await db?.prisma.$disconnect();
   for (const end of ["", "-journal", "-wal", "-shm"]) rmSync(file + end, { force: true });
 });
@@ -30,13 +28,21 @@ it("allonge l'attente sans écraser un réglage existant", () => {
 
 it("écrit pendant qu'une lecture longue est en cours (mode WAL)", async () => {
   expect(await db.enableWal()).toBe("wal");
-  await other.$transaction(async (tx) => {
-    const before = await tx.user.count();
+  // Lecture ouverte par une autre connexion, comme pendant la sauvegarde.
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const reader = new DatabaseSync(file);
+  const count = () => (reader.prepare("SELECT count(*) AS n FROM User").get() as { n: number }).n;
+  reader.exec("BEGIN");
+  try {
+    expect(count()).toBe(0);
     const start = Date.now();
     await db.prisma.user.create({ data: { prenom: "Test", email: `${randomUUID()}@example.com`, passwordHash: "x" } });
     expect(Date.now() - start).toBeLessThan(3000);
-    expect(await tx.user.count()).toBe(before);
-  }, { timeout: 12000 });
+    expect(count()).toBe(0); // la lecture en cours garde une vue cohérente
+  } finally {
+    reader.exec("COMMIT");
+    reader.close();
+  }
 });
 
 it("la sauvegarde VACUUM INTO contient les dernières écritures", async () => {
