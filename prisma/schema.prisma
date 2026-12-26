@@ -573,6 +573,9 @@ model StravaActivity {
   achievementCount Int       @default(0)
   prCount          Int       @default(0)
   detailFetchedAt  DateTime?
+  // Échecs de lecture du détail : nouvel essai au plus une fois par jour, abandon après 5.
+  detailTries      Int       @default(0)
+  detailTriedAt    DateTime?
   efforts          StravaSegmentEffort[]
 
   @@index([userId, startLocal])

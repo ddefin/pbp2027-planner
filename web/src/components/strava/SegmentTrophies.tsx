@@ -36,7 +36,8 @@ export function SegmentTrophies({ data, segments, history }: { data: StravaRecor
     const l = data.list.filter((t) => (filter === "ranked" ? t.kind !== "pr" : t.kind === filter));
     return sort === "date" ? [...l].sort((a, b) => b.date.localeCompare(a.date)) : l;
   }, [data.list, filter, sort]);
-  const pending = segments.total - segments.analysed;
+  const failed = segments.failed ?? 0; // illisibles chez Strava : mises de côté, réessayées un peu plus tard
+  const pending = segments.total - segments.analysed - failed;
   const toggle = (f: Filter) => setFilter(filter === f ? "ranked" : f);
   const since = history.done && history.firstRideAt ? ` depuis ${history.firstRideAt.slice(0, 4)}` : "";
   const title = { ranked: `Tous mes KOM/QOM et Top 10${since}`, kom: `Mes KOM/QOM${since}`, top10: `Mes Top 10${since}`, pr: "Mes PR de la saison" }[filter];
@@ -83,6 +84,12 @@ export function SegmentTrophies({ data, segments, history }: { data: StravaRecor
           </div>
           <p className="st-pending-note">Strava limite le nombre de lectures : la suite arrive toute seule, à petit débit (quelques jours au plus pour un long historique).</p>
         </div>
+      )}
+
+      {!inProgress && failed > 0 && (
+        <p className="hint">
+          {failed > 1 ? `${failed} sorties n'ont pas pu être analysées` : "1 sortie n'a pas pu être analysée"} ; toutes les autres le sont ({segments.analysed} / {segments.total}).
+        </p>
       )}
 
       {data.list.length === 0 ? (

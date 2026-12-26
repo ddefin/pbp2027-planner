@@ -138,12 +138,19 @@ export function resetQuotaForTests() {
   Object.assign(quota, { shortRatio: 0, dailyRatio: 0, at: 0, day: "" });
 }
 
+// Les identifiants d'efforts de segments dépassent 2^53 : JSON.parse les arrondit, et deux
+// efforts d'une même sortie peuvent alors recevoir le même numéro (doublon refusé par la
+// base). On les lit donc comme du texte.
+export function parseStravaJson<T>(text: string): T {
+  return JSON.parse(text.replace(/("(?:id|\w+_id)"\s*:\s*)(\d{16,})(?=\s*[,}])/g, '$1"$2"')) as T;
+}
+
 async function api<T>(token: string, path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${token}` } });
   readQuota(res.headers);
   if (res.status === 429) throw new StravaError("Limite de requêtes Strava atteinte : réessaie dans quelques minutes.", 429);
   if (!res.ok) throw new StravaError(`Strava a répondu HTTP ${res.status}`, res.status);
-  return (await res.json()) as T;
+  return parseStravaJson<T>(await res.text());
 }
 
 // ─── Connexion / déconnexion ───
@@ -319,7 +326,8 @@ async function refreshAthlete(userId: string, token: string, batchMaxHr = 0): Pr
 export const SEGMENT_BUDGET = 25;
 
 async function saveEfforts(userId: string, a: StravaDetailed): Promise<void> {
-  const keep = (a.segment_efforts ?? []).filter((e) => (e.pr_rank ?? 0) > 0 || (e.kom_rank ?? 0) > 0);
+  const ranked = (a.segment_efforts ?? []).filter((e) => (e.pr_rank ?? 0) > 0 || (e.kom_rank ?? 0) > 0);
+  const keep = [...new Map(ranked.map((e) => [String(e.id), e])).values()];
   const activityId = String(a.id);
   await prisma.$transaction([
     prisma.stravaSegmentEffort.deleteMany({ where: { activityId } }),
@@ -346,8 +354,23 @@ async function saveEfforts(userId: string, a: StravaDetailed): Promise<void> {
   ]);
 }
 
+export const DETAIL_MAX_TRIES = 5;
+const DETAIL_RETRY_MS = 24 * 3_600_000;
+const MAX_FAILURES_IN_A_ROW = 3;
+
+// Sorties à trophées dont le détail reste à lire maintenant. Celles qui ont échoué
+// attendent un jour, et sont abandonnées après DETAIL_MAX_TRIES essais.
+const detailTodo = (userId: string, now = Date.now()) => ({
+  userId,
+  achievementCount: { gt: 0 },
+  detailFetchedAt: null,
+  detailTries: { lt: DETAIL_MAX_TRIES },
+  OR: [{ detailTriedAt: null }, { detailTriedAt: { lt: new Date(now - DETAIL_RETRY_MS) } }],
+});
+
 // Lit le détail des sorties à trophées pas encore analysées, des plus récentes aux plus
 // anciennes. S'arrête au premier refus de quota (429) : la suite viendra au prochain passage.
+// Une sortie en échec n'empêche JAMAIS de lire les suivantes.
 export async function fetchSegmentDetails(
   userId: string,
   budget = SEGMENT_BUDGET,
@@ -355,12 +378,13 @@ export async function fetchSegmentDetails(
   stop: () => boolean = () => false,
 ): Promise<{ fetched: number; remaining: number; throttled: boolean; requests: number }> {
   const todo = await prisma.stravaActivity.findMany({
-    where: { userId, achievementCount: { gt: 0 }, detailFetchedAt: null },
+    where: detailTodo(userId),
     orderBy: { startDate: "desc" },
     select: { id: true },
   });
   let fetched = 0;
-  let handled = 0; // lues + introuvables (404) : ne seront plus redemandées
+  let handled = 0; // lues, introuvables (404) ou mises de côté
+  let failures = 0; // échecs d'affilée : Strava ou la base sont sans doute indisponibles
   let throttled = false;
   let requests = 0;
   if (todo.length && budget > 0) {
@@ -376,18 +400,25 @@ export async function fetchSegmentDetails(
         await saveEfforts(userId, a);
         fetched++;
         handled++;
+        failures = 0;
       } catch (err) {
         if (err instanceof StravaError && err.status === 429) {
           throttled = true;
           break;
         }
+        // Autorisation refusée : concerne tout le compte, pas cette sortie.
+        if (err instanceof StravaError && err.status === 401) throw err;
         // Sortie supprimée ou devenue privée : on ne la redemande pas indéfiniment.
         if (err instanceof StravaError && err.status === 404) {
           await prisma.stravaActivity.update({ where: { id }, data: { detailFetchedAt: new Date() } });
           handled++;
           continue;
         }
-        throw err;
+        console.error(`[strava] segments de la sortie ${id} non lus :`, err instanceof Error ? err.message : err);
+        if (isDbBusy(err)) break;
+        await prisma.stravaActivity.update({ where: { id }, data: { detailTries: { increment: 1 }, detailTriedAt: new Date() } });
+        handled++;
+        if (++failures >= MAX_FAILURES_IN_A_ROW) break;
       }
     }
   }
@@ -451,7 +482,7 @@ export async function backfillAll(budget = BACKFILL_BUDGET_PER_HOUR, stop: () =>
   const accounts = await prisma.stravaAccount.findMany({ select: { userId: true, historyDoneAt: true }, orderBy: { connectedAt: "asc" } });
   const pending: string[] = [];
   for (const a of accounts) {
-    const segs = await prisma.stravaActivity.count({ where: { userId: a.userId, achievementCount: { gt: 0 }, detailFetchedAt: null } });
+    const segs = await prisma.stravaActivity.count({ where: detailTodo(a.userId) });
     if (!a.historyDoneAt || segs > 0) pending.push(a.userId);
   }
   if (!pending.length) return 0;

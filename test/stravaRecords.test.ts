@@ -79,6 +79,13 @@ beforeEach(() => {
       const m = u.match(/\/activities\/(\w+)$/);
       if (m) {
         if (calls.filter((c) => /\/activities\/\w+$/.test(c)).length > quotaAfter) return json({ message: "Rate Limit Exceeded" }, 429);
+        if (m[1] === "casse") return json({ message: "Internal error" }, 500);
+        // Réponse brute de Strava : deux efforts dont les numéros ne diffèrent qu'au-delà de 2^53.
+        if (m[1] === "longs")
+          return new Response(
+            `{"id":123,"name":"Longs","segment_efforts":[${["2751383883468293510", "2751383883468293600"].map((n, i) => `{"id":${n},"elapsed_time":60,"start_date_local":"2027-05-01T09:00:00Z","kom_rank":2,"pr_rank":null,"segment":{"id":${i + 1},"name":"S${i}","distance":500}}`).join(",")}]}`.replace('"id":123,', '"id":"longs",'),
+            { status: 200, headers },
+          );
         if (m[1] === "gone") return json({ message: "Record Not Found" }, 404);
         return json({ id: m[1], name: `Sortie ${m[1]}`, sport_type: "Ride", start_date: "2027-05-01T07:00:00Z", start_date_local: "2027-05-01T09:00:00Z", distance: 120000, moving_time: 18000, elapsed_time: 20000, total_elevation_gain: 900, achievement_count: 3, pr_count: 2, max_speed: 16, segment_efforts: effortsFor(m[1]) });
       }
@@ -199,6 +206,33 @@ describe("Lecture des segments et API", () => {
     expect((await prisma.stravaActivity.findUniqueOrThrow({ where: { id: "neuf" } })).detailFetchedAt).not.toBeNull();
     await strava.purgeLocal(userId);
     expect(await prisma.stravaSegmentEffort.count({ where: { userId } })).toBe(0);
+  });
+});
+
+describe("Une sortie en échec ne bloque plus les suivantes", () => {
+  it("garde les longs numéros exacts, met l'échec de côté et abandonne après 5 essais", async () => {
+    const u = await prisma.user.create({ data: { email: `bloc-${Date.now()}@example.com`, passwordHash: "x", prenom: "Bloc" } });
+    const userId = u.id;
+    await prisma.stravaAccount.create({
+      data: { userId, athleteId: `bloc-${Date.now()}`, athleteName: "Bloc", scope: "read", accessToken: crypto_.encryptSecret("t"), refreshToken: crypto_.encryptSecret("r"), expiresAt: new Date(Date.now() + 3600_000) },
+    });
+    const ids = ["casse", "longs", "suivante"]; // de la plus récente à la plus ancienne
+    for (const [i, id] of ids.entries())
+      await prisma.stravaActivity.create({ data: { id, userId, name: id, sportType: "Ride", startDate: d(`2027-04-0${9 - i}`), startLocal: d(`2027-04-0${9 - i}`), distanceM: 1000, movingSec: 100, elevationM: 1, load: 1, achievementCount: 1 } });
+
+    expect(await strava.fetchSegmentDetails(userId, 10)).toMatchObject({ fetched: 2, throttled: false });
+    const efforts = await prisma.stravaSegmentEffort.findMany({ where: { activityId: "longs" }, orderBy: { id: "asc" } });
+    expect(efforts.map((e) => e.id)).toEqual(["2751383883468293510", "2751383883468293600"]);
+    expect(await prisma.stravaActivity.findUniqueOrThrow({ where: { id: "casse" } })).toMatchObject({ detailFetchedAt: null, detailTries: 1 });
+
+    // Pas redemandée le jour même, puis un essai par jour, 5 au maximum.
+    expect((await strava.fetchSegmentDetails(userId, 10)).requests).toBe(0);
+    let more = 0;
+    for (let i = 0; i < 8; i++) {
+      await prisma.stravaActivity.update({ where: { id: "casse" }, data: { detailTriedAt: new Date(Date.now() - 25 * 3600_000) } });
+      more += (await strava.fetchSegmentDetails(userId, 10)).requests;
+    }
+    expect(more).toBe(4);
   });
 });
 
