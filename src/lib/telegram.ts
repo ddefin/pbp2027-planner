@@ -14,6 +14,37 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// Nom d'utilisateur valide (« @nom » et « https://t.me/nom » acceptés), sinon null. Un
+// identifiant numérique n'en est pas un : https://t.me/<numéro> n'ouvre rien.
+export function cleanBotUsername(value: string | null | undefined): string | null {
+  const name = (value ?? "").trim().replace(/^(?:https?:\/\/)?t\.me\//i, "").replace(/^@/, "");
+  return /^[A-Za-z]\w{3,31}$/.test(name) ? name : null;
+}
+
+let botUsername: string | null = null;
+let botUsernameRetryAt = 0;
+export function resetBotUsernameForTests() {
+  botUsername = null;
+  botUsernameRetryAt = 0;
+}
+
+// Vrai nom du bot, demandé à Telegram (getMe) puis gardé en mémoire : toujours celui du
+// token, sans réglage à tenir à jour. TELEGRAM_BOT_USERNAME ne sert que de secours.
+export async function getBotUsername(now = Date.now()): Promise<string | null> {
+  if (!config.telegramBotToken) return null;
+  if (!botUsername && now >= botUsernameRetryAt) {
+    botUsernameRetryAt = now + 5 * 60_000;
+    try {
+      const res = await fetch(apiUrl("getMe"), { signal: AbortSignal.timeout(3000) });
+      const body = (await res.json()) as { result?: { username?: string } };
+      if (res.ok) botUsername = cleanBotUsername(body.result?.username);
+    } catch {
+      // Telegram injoignable : nouvel essai dans 5 minutes.
+    }
+  }
+  return botUsername ?? cleanBotUsername(config.telegramBotUsername);
+}
+
 export type TelegramSendResult = { ok: true } | { ok: false; error: string };
 
 // Envoi avec le motif EXACT d'un refus (Telegram répond par ex. "Bad Request: chat not

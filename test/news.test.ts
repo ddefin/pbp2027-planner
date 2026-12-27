@@ -235,6 +235,26 @@ describe("Liaison de compte Telegram", () => {
     expect(codeRes.json().code).toMatch(/^[A-F0-9]{8}$/);
   });
 
+  it("donne le vrai nom du bot, jamais un identifiant numérique", async () => {
+    const tg = await import("../src/lib/telegram.js");
+    expect(tg.cleanBotUsername("114089989")).toBeNull();
+    expect(tg.cleanBotUsername("@mon_bot")).toBe("mon_bot");
+    expect(tg.cleanBotUsername("https://t.me/mon_bot")).toBe("mon_bot");
+
+    const cookie = await registerAndLogin(server, `tg-nom-${Date.now()}@example.com`);
+    const name = async () => (await server.inject({ method: "GET", url: "/api/profile/telegram", headers: { cookie } })).json().botUsername;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, result: { id: 1, username: "pbp_test_bot" } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    tg.resetBotUsernameForTests();
+    expect(await name()).toBe("pbp_test_bot");
+    expect(await name()).toBe("pbp_test_bot");
+    expect(fetchMock).toHaveBeenCalledTimes(1); // gardé en mémoire
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("réseau"); }));
+    tg.resetBotUsernameForTests();
+    expect(await name()).toBeNull(); // pas de lien plutôt qu'un lien cassé
+    vi.unstubAllGlobals();
+  });
+
   it("lie le compte quand /start <code> est reçu avec un code valide, puis le consomme", async () => {
     const { createTelegramLinkCode, handleTelegramStartCommand } = await import("../src/lib/telegramBot.js");
     const email = `tg-link-${Date.now()}@example.com`;

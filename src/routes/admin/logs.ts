@@ -1,3 +1,4 @@
+import { getBotUsername } from "../../lib/telegram.js";
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../../db.js";
 import { config } from "../../config.js";
@@ -49,7 +50,7 @@ export async function adminLogsRoutes(app: FastifyInstance) {
       publicUrl: config.publicUrl,
       cookieSecure: config.cookieSecure,
       mail: { configured: Boolean(config.smtp), host: config.smtp?.host ?? null, port: config.smtp?.port ?? null, from: config.smtp?.from ?? null },
-      telegram: { bot: Boolean(config.telegramBotToken), botUsername: config.telegramBotUsername, newsChannel: Boolean(config.telegramNewsChatId), trackingChannel: Boolean(process.env.TELEGRAM_TRACKING_CHAT_ID) },
+      telegram: { bot: Boolean(config.telegramBotToken), botUsername: await getBotUsername(), newsChannel: Boolean(config.telegramNewsChatId), trackingChannel: Boolean(process.env.TELEGRAM_TRACKING_CHAT_ID) },
       strava: { configured: stravaConfigured(), redirectUri: redirectUri(), webhook: Boolean(config.stravaWebhookVerifyToken) },
       weather: { configured: Boolean(config.openWeatherApiKey) },
       backup: { lastAt: backup?.toISOString() ?? null, maxAgeDays: maxBackupAgeDays() },
