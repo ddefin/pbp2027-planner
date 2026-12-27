@@ -230,7 +230,7 @@ des deux sites — un changement de thème côté source est la cause la plus pr
 
 1. Créer un bot via [@BotFather](https://t.me/BotFather) sur Telegram (`/newbot`),
    récupérer le token et le nom d'utilisateur.
-2. Poser `TELEGRAM_BOT_TOKEN` (et `TELEGRAM_BOT_USERNAME` pour le lien direct) dans
+2. Poser `TELEGRAM_BOT_TOKEN` (le nom du bot est retrouvé tout seul) dans
    l'environnement du serveur, puis le redémarrer.
 3. Pour la diffusion des actualités : ajouter le bot à un groupe/canal Telegram, lui
    donner les droits de poster, puis récupérer l'identifiant du chat — le plus simple

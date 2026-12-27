@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { getSessionUser } from "../lib/session.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
+import { getBotUsername } from "../lib/telegram.js";
 import { createTelegramLinkCode } from "../lib/telegramBot.js";
 import { randomBytes } from "node:crypto";
 import { AVATAR_COLORS, AVATAR_ICONS, MAX_AVATAR_BYTES, avatarOf, parseAvatar, sniffImage, stripImageMetadata } from "../lib/avatar.js";
@@ -313,7 +314,7 @@ export async function profileRoutes(app: FastifyInstance) {
       linked: link !== null,
       linkedAt: link?.linkedAt.toISOString() ?? null,
       configured: Boolean(config.telegramBotToken),
-      botUsername: config.telegramBotUsername,
+      botUsername: await getBotUsername(),
     });
   });
 
