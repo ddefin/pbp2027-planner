@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { prisma } from "../db.js";
 import { sameOrigin } from "../lib/adminGuard.js";
 import { bodyReport } from "../lib/bodyMetrics.js";
+import { goalStatus } from "../lib/healthPlan.js";
 import { loadActivities } from "../lib/coachReports.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { getSessionUser } from "../lib/session.js";
@@ -14,7 +15,7 @@ export async function withingsRoutes(app: FastifyInstance) {
     const user = await getSessionUser(request);
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
     const configured = withingsConfigured() && Boolean(withingsRedirectUri());
-    const empty = { configured, connected: false, measures: [], report: null, error: null };
+    const empty = { configured, connected: false, measures: [], report: null, goal: null, error: null };
     reply.header("Cache-Control", "no-store");
     if (!configured) return empty;
     if (!checkRateLimit(`withings:${user.id}`, 20, 10 * 60_000).allowed) return reply.code(429).send({ error: "rate_limited" });
@@ -24,7 +25,18 @@ export async function withingsRoutes(app: FastifyInstance) {
       const strava = await prisma.stravaAccount.findUnique({ where: { userId: user.id } });
       const now = new Date();
       const fit = strava ? fitness(await loadActivities(user.id, now), now) : null;
-      return { configured, connected: true, measures: list.slice(0, 30), report: bodyReport(list, fit, strava?.ftp ?? null), error: null };
+      const report = bodyReport(list, fit, strava?.ftp ?? null);
+      const goal = await prisma.healthGoal.findUnique({ where: { userId: user.id } });
+      // 180 jours : de quoi tracer la courbe de l'objectif.
+      const since = new Date(now.getTime() - 180 * 86_400_000).toISOString();
+      return {
+        configured,
+        connected: true,
+        measures: list.filter((m) => m.at >= since),
+        report,
+        goal: goal && { targetKg: goal.targetKg, startKg: goal.startKg, startAt: goal.startAt.toISOString(), weeklyKg: goal.weeklyKg, heightCm: goal.heightCm, ...goalStatus(goal, report.weekKg) },
+        error: null,
+      };
     } catch (err) {
       request.log.error(err, "lecture Withings");
       return { ...empty, connected: true, error: err instanceof WithingsError ? err.message : "Withings est injoignable." };
