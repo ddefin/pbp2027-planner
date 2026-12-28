@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useState } from "react";
+import { disconnectWithings, getWithings, getWithingsConnectUrl, type WithingsData } from "../../api/withings";
+
+const RETURN_TEXT: Record<string, string> = {
+  ok: "✓ Balance Withings reliée.",
+  denied: "Connexion refusée sur Withings.",
+  invalid: "Lien de retour expiré ou invalide : relance la connexion.",
+  error: "Withings a refusé la connexion : réessaie.",
+};
+
+const ICON = { ok: "✅", attention: "⚠️", alerte: "🚨", info: "ℹ️" } as const;
+const fr = (n: number | null | undefined, unit: string) => (n === null || n === undefined ? "—" : `${n.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} ${unit}`);
+
+export function BodyCard() {
+  const [data, setData] = useState<WithingsData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice] = useState(() => RETURN_TEXT[new URLSearchParams(window.location.search).get("withings") ?? ""] ?? null);
+
+  const load = useCallback(() => {
+    getWithings().then(setData).catch(() => setError("Impossible de charger les pesées."));
+  }, []);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("withings")) window.history.replaceState(null, "", `${window.location.pathname}#strava`);
+    load();
+  }, [load]);
+
+  async function connect() {
+    try {
+      window.location.href = await getWithingsConnectUrl();
+    } catch {
+      setError("La connexion Withings n'est pas disponible.");
+    }
+  }
+
+  async function disconnect() {
+    if (!confirm("Déconnecter la balance Withings ?")) return;
+    await disconnectWithings().catch(() => setError("Déconnexion impossible."));
+    load();
+  }
+
+  if (error) return <div className="error-banner" role="alert">{error}</div>;
+  if (!data || !data.configured) return null;
+  const r = data.report;
+  return (
+    <section className="panel">
+      <h2 style={{ marginTop: 0 }}>Poids et récupération</h2>
+      {notice && <div className="sv-notice" role="status">{notice}</div>}
+      {data.error && <div className="sv-warn">⚠️ {data.error}</div>}
+      {!data.connected ? (
+        <>
+          <p>Relie ta balance Withings pour suivre ton poids à côté de ta charge d'entraînement. Tes pesées ne sont visibles que par toi et ne sont pas enregistrées sur le site.</p>
+          <button type="button" className="ghost" onClick={connect}>Connecter Withings</button>
+        </>
+      ) : (
+        <>
+          {r && (
+            <>
+              <div className="sv-bento">
+                {(
+                  [
+                    ["Dernière pesée", fr(r.latestKg, "kg")],
+                    ["Moyenne 7 jours", fr(r.weekKg, "kg")],
+                    ["Puissance / poids", fr(r.wattsPerKg, "W/kg")],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="sv-card">
+                    <div className="sv-label">{label}</div>
+                    <div className="sv-big tabular">{value}</div>
+                  </div>
+                ))}
+              </div>
+              {r.insights.map((i) => (
+                <p key={i.title}>
+                  <span aria-hidden="true">{ICON[i.level]} </span>
+                  <strong>{i.title}.</strong> {i.text}
+                </p>
+              ))}
+            </>
+          )}
+          <button type="button" className="ghost rb-danger" onClick={disconnect}>Déconnecter la balance</button>
+        </>
+      )}
+    </section>
+  );
+}

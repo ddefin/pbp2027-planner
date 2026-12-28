@@ -46,6 +46,11 @@ export const config = {
   stravaClientSecret: process.env.STRAVA_CLIENT_SECRET || null,
   // Par défaut : <PUBLIC_URL>/api/strava/callback.
   stravaRedirectUri: process.env.STRAVA_REDIRECT_URI || null,
+  // Balance Withings (profil, onglet Strava). Créer l'application sur
+  // https://developer.withings.com/dashboard. Par défaut : <PUBLIC_URL>/api/withings/callback.
+  withingsClientId: process.env.WITHINGS_CLIENT_ID || null,
+  withingsClientSecret: process.env.WITHINGS_CLIENT_SECRET || null,
+  withingsRedirectUri: process.env.WITHINGS_REDIRECT_URI || null,
   // Jeton de vérification de l'abonnement webhook Strava (au choix, secret).
   stravaWebhookVerifyToken: process.env.STRAVA_WEBHOOK_VERIFY_TOKEN || null,
   // Toutes optionnelles : sans TELEGRAM_BOT_TOKEN, ni la diffusion des actualités, ni

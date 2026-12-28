@@ -48,6 +48,7 @@ model User {
   catalogControlPoints   CatalogControlPoint[]
   telegramLink           TelegramLink?
   stravaAccount          StravaAccount?
+  withingsAccount        WithingsAccount?
   stravaActivities       StravaActivity[]
   coachPrefs             CoachPrefs?
   telegramLinkCodes      TelegramLinkCode[]
@@ -801,4 +802,15 @@ model Passkey {
   lastUsedAt   DateTime?
 
   @@index([userId])
+}
+
+// Balance Withings reliée par un membre à SON compte. Jetons chiffrés au repos ;
+// les pesées ne sont pas enregistrées en base, elles sont lues à la demande.
+model WithingsAccount {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken  String // chiffré
+  refreshToken String // chiffré (renouvelé à chaque rafraîchissement)
+  expiresAt    DateTime
+  connectedAt  DateTime @default(now())
 }

@@ -5,6 +5,7 @@ import { AiConnectors, CoachSettings } from "./AiConnectors";
 import { CoachCard } from "./CoachCard";
 import { RecordsCard } from "./RecordsCard";
 import { hoursMinutes, hoursMinutesSpoken } from "./stravaFormat";
+import { BodyCard } from "./BodyCard";
 import { BrevetChallenges } from "./BrevetChallenges";
 import { SegmentTrophies } from "./SegmentTrophies";
 import { AcwrGauge, IntensityBar, TrendChart } from "./StravaCharts";
@@ -192,6 +193,8 @@ export function StravaTab() {
           {!acc.scopeOk && <div className="sv-warn">⚠️ L'accès aux activités n'a pas été accordé : reconnecte-toi en cochant « Voir les données de tes activités ».</div>}
         </section>
       )}
+
+      <BodyCard />
 
       {waitingFirstSync && (
         <section className="panel" role="status" aria-live="polite">
