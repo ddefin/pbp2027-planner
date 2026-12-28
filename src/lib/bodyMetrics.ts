@@ -1,8 +1,8 @@
 import type { Fitness } from "./stravaMetrics.js";
 import type { Insight } from "./stravaCoach.js";
 
-// Règles transparentes croisant les pesées Withings et la charge Strava. Aucun objectif
-// de poids ni conseil de régime : seulement des signaux de récupération et d'hydratation.
+// Règles transparentes croisant les pesées Withings et la charge Strava : signaux de
+// récupération et d'hydratation. L'objectif de poids, facultatif, est dans healthPlan.ts.
 
 export interface Weighing {
   at: string; // ISO

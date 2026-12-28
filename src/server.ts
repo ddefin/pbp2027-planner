@@ -28,6 +28,7 @@ import { pbpRoutesRoutes } from "./routes/pbpRoutes.js";
 import { roadbooksRoutes } from "./routes/roadbooks.js";
 import { stravaRoutes } from "./routes/strava.js";
 import { withingsRoutes } from "./routes/withings.js";
+import { healthRoutes } from "./routes/health.js";
 import { groupRoutes } from "./routes/group.js";
 import { adminRoutes } from "./routes/admin/index.js";
 import { purgeAuthEvents } from "./lib/authEvents.js";
@@ -97,6 +98,7 @@ export function buildServer() {
       api.register(roadbooksRoutes);
       api.register(stravaRoutes);
       api.register(withingsRoutes);
+      api.register(healthRoutes);
       api.register(groupRoutes);
       api.register(adminRoutes);
     },

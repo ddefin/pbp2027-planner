@@ -49,6 +49,9 @@ model User {
   telegramLink           TelegramLink?
   stravaAccount          StravaAccount?
   withingsAccount        WithingsAccount?
+  healthGoal             HealthGoal?
+  sleepKey               SleepKey?
+  sleepNights            SleepNight[]
   stravaActivities       StravaActivity[]
   coachPrefs             CoachPrefs?
   telegramLinkCodes      TelegramLinkCode[]
@@ -813,4 +816,32 @@ model WithingsAccount {
   refreshToken String // chiffré (renouvelé à chaque rafraîchissement)
   expiresAt    DateTime
   connectedAt  DateTime @default(now())
+}
+
+// Objectif de poids choisi par un membre pour LUI-MÊME (facultatif, privé).
+model HealthGoal {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetKg  Float
+  startKg   Float
+  startAt   DateTime @default(now())
+  weeklyKg  Float
+  heightCm  Int
+}
+
+// Clé personnelle du raccourci iPhone qui envoie les nuits (seul le condensat est gardé).
+model SleepKey {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+}
+
+model SleepNight {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   String // jour du réveil, AAAA-MM-JJ
+  asleep Int // minutes de sommeil
+
+  @@id([userId, date])
 }

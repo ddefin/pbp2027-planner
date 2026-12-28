@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { HealthPlanCard } from "./HealthPlanCard";
 import { disconnectWithings, getWithings, getWithingsConnectUrl, type WithingsData } from "../../api/withings";
 
 const RETURN_TEXT: Record<string, string> = {
@@ -42,6 +43,7 @@ export function BodyCard() {
   if (!data || !data.configured) return null;
   const r = data.report;
   return (
+    <>
     <section className="panel">
       <h2 style={{ marginTop: 0 }}>Poids et récupération</h2>
       {notice && <div className="sv-notice" role="status">{notice}</div>}
@@ -81,5 +83,7 @@ export function BodyCard() {
         </>
       )}
     </section>
+    {data.connected && <HealthPlanCard weekKg={r?.weekKg ?? null} />}
+    </>
   );
 }
