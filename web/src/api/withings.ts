@@ -1,3 +1,16 @@
+export interface WeightGoal {
+  targetKg: number;
+  startKg: number;
+  startAt: string;
+  weeklyKg: number;
+  heightCm: number;
+  plannedKg: number;
+  reachedOn: string;
+  taper: boolean;
+  pace: "unknown" | "reached" | "too_fast" | "on_track" | "behind";
+  lateForPbp: boolean;
+}
+
 export interface WithingsData {
   configured: boolean;
   connected: boolean;
@@ -10,6 +23,7 @@ export interface WithingsData {
     wattsPerKg: number | null;
     insights: { level: "ok" | "attention" | "alerte" | "info"; title: string; text: string }[];
   } | null;
+  goal: WeightGoal | null;
   error: string | null;
 }
 

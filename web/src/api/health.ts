@@ -1,16 +1,11 @@
+import type { DayType } from "../lib/menus";
+
 export interface HealthPlan {
-  goal: { targetKg: number; startKg: number; weeklyKg: number; heightCm: number } | null;
+  days: { date: string; type: DayType; why: string | null }[];
+  advice: { level: "ok" | "attention" | "info"; title: string; text: string };
   hasKey: boolean;
   nights: { date: string; asleep: number }[];
   sleep: { recentAvg: number | null; weekAvg: number | null; spread: number | null; advice: string };
-}
-
-export interface GoalStatus {
-  plannedKg: number;
-  reachedOn: string;
-  taper: boolean;
-  pace: "unknown" | "reached" | "too_fast" | "on_track" | "behind";
-  lateForPbp: boolean;
 }
 
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -24,8 +19,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
 }
 
 export const getHealthPlan = () => request<HealthPlan>("");
-export const getGoalStatus = (weekKg: number | null) => request<{ status: GoalStatus | null }>(`/status${weekKg ? `?weekKg=${weekKg}` : ""}`).then((r) => r.status);
-export const saveGoal = (g: { targetKg: number; heightCm: number; weeklyKg: number }) => request("/goal", "PUT", g);
-export const deleteGoal = () => request("/goal", "DELETE");
+export const saveGoal = (g: { targetKg: number; heightCm: number; weeklyKg: number }) => request<{ ok: true }>("/goal", "PUT", g);
+export const deleteGoal = () => request<{ ok: true }>("/goal", "DELETE");
 export const createSleepKey = () => request<{ token: string }>("/sleep-key", "POST").then((r) => r.token);
-export const deleteSleep = () => request("/sleep", "DELETE");
+export const deleteSleep = () => request<{ ok: true }>("/sleep", "DELETE");

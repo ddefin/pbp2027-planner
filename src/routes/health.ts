@@ -1,12 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma, retryWhenBusy } from "../db.js";
 import { sameOrigin } from "../lib/adminGuard.js";
 import { bodyReport } from "../lib/bodyMetrics.js";
-import { MAX_WEEKLY_KG, goalProblem, goalStatus, parseSleep, sleepReport } from "../lib/healthPlan.js";
+import { fetchFranceBrmCatalog } from "../lib/acpCatalog.js";
+import { CALENDAR_DISTANCES, CATALOG_FROM, CATALOG_TO } from "../lib/brm.js";
+import { loadActivities, parisParts } from "../lib/coachReports.js";
+import { MAX_WEEKLY_KG, dailyAdvice, goalProblem, parseSleep, planDays, sleepReport } from "../lib/healthPlan.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { getSessionUser } from "../lib/session.js";
+import { fitness } from "../lib/stravaMetrics.js";
 import { measures } from "../lib/withings.js";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -15,7 +19,7 @@ const sleepBody = z.object({ samples: z.string().max(100_000) });
 
 // Objectif et sommeil : chaque membre ne lit et n'écrit que SES données.
 export async function healthRoutes(app: FastifyInstance) {
-  async function member(request: Parameters<typeof getSessionUser>[0], reply: import("fastify").FastifyReply) {
+  async function member(request: FastifyRequest, reply: FastifyReply) {
     const user = await getSessionUser(request);
     if (!user) return void reply.code(401).send({ error: "unauthenticated" });
     if (request.method !== "GET" && !sameOrigin(request)) return void reply.code(403).send({ error: "bad_origin" });
@@ -26,28 +30,31 @@ export async function healthRoutes(app: FastifyInstance) {
     const user = await member(request, reply);
     if (!user) return reply;
     reply.header("Cache-Control", "no-store");
-    const [goal, key, nights] = await Promise.all([
-      prisma.healthGoal.findUnique({ where: { userId: user.id } }),
+    const now = new Date();
+    const today = parisParts(now).date;
+    const [key, nights, rides, own, joined] = await Promise.all([
       prisma.sleepKey.findUnique({ where: { userId: user.id } }),
       prisma.sleepNight.findMany({ where: { userId: user.id }, orderBy: { date: "desc" }, take: 14 }),
+      loadActivities(user.id, now),
+      prisma.brmEvent.findMany({ where: { userId: user.id, status: { in: ["a-venir", "inscrit"] } }, select: { date: true, distance: true } }),
+      prisma.brmParticipation.findMany({ where: { userId: user.id, status: { in: ["prevu", "inscrit"] } }, select: { catalogEventId: true } }),
     ]);
+    const brevets = own.map((e: { date: Date; distance: number }) => ({ date: e.date.toISOString().slice(0, 10), distance: e.distance }));
+    if (joined.length) {
+      // Calendrier ACP indisponible : on se contente des brevets personnels.
+      const catalog = await fetchFranceBrmCatalog({ from: CATALOG_FROM, to: CATALOG_TO, distances: CALENDAR_DISTANCES }).catch(() => []);
+      const ids = new Set(joined.map((j: { catalogEventId: string }) => j.catalogEventId));
+      for (const e of catalog) if (ids.has(e.id)) brevets.push({ date: e.date, distance: e.distance });
+    }
+    const days = planDays(today, brevets, rides);
+    const sleep = sleepReport(nights);
     return {
-      goal: goal && { targetKg: goal.targetKg, startKg: goal.startKg, weeklyKg: goal.weeklyKg, heightCm: goal.heightCm },
+      days,
+      advice: dailyAdvice(days[0].type, sleep.recentAvg, rides.length ? fitness(rides, now).tsb : null),
       hasKey: Boolean(key),
-      nights: nights.map((n) => ({ date: n.date, asleep: n.asleep })),
-      sleep: sleepReport(nights),
+      nights: nights.map((n: { date: string; asleep: number }) => ({ date: n.date, asleep: n.asleep })),
+      sleep,
     };
-  });
-
-  // Position par rapport à la courbe : à partir de la moyenne 7 jours calculée pour /withings.
-  app.get("/health-plan/status", async (request, reply) => {
-    const user = await member(request, reply);
-    if (!user) return reply;
-    reply.header("Cache-Control", "no-store");
-    const goal = await prisma.healthGoal.findUnique({ where: { userId: user.id } });
-    if (!goal) return { status: null };
-    const q = z.object({ weekKg: z.coerce.number().positive().optional() }).safeParse(request.query);
-    return { status: goalStatus(goal, q.success ? (q.data.weekKg ?? null) : null) };
   });
 
   app.put("/health-plan/goal", async (request, reply) => {
@@ -60,7 +67,7 @@ export async function healthRoutes(app: FastifyInstance) {
     const report = list ? bodyReport(list, null, null) : null;
     const current = report?.weekKg ?? report?.latestKg ?? null;
     if (current === null) return reply.code(409).send({ error: "no_weighing" });
-    const problem = goalProblem(body.data.targetKg, current, body.data.heightCm);
+    const problem = goalProblem(body.data.targetKg, current, body.data.heightCm, body.data.weeklyKg);
     if (problem) return reply.code(422).send({ error: problem });
     const data = { ...body.data, startKg: current, startAt: new Date() };
     await retryWhenBusy(() => prisma.healthGoal.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data }));

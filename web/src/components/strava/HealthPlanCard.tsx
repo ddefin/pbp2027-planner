@@ -1,158 +1,276 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { createSleepKey, deleteGoal, deleteSleep, getGoalStatus, getHealthPlan, saveGoal, type GoalStatus, type HealthPlan } from "../../api/health";
-import { DAY_LABEL, dayPlan, shoppingList, type DayType } from "../../lib/menus";
+import { createSleepKey, deleteGoal, deleteSleep, getHealthPlan, saveGoal, type HealthPlan } from "../../api/health";
+import type { WeightGoal, WithingsData } from "../../api/withings";
+import { DAY_ICON, DAY_LABEL, MEALS, dayPlan, shoppingList, type DayInput, type DayType } from "../../lib/menus";
+import { Disclosure } from "../Disclosure";
+import { CopyField } from "./AiConnectors";
+import { SleepBars, WeightChart, hm } from "./HealthCharts";
 
-const WEEK = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const DEFAULT_TYPES: DayType[] = ["repos", "courte", "repos", "courte", "repos", "repos", "longue"];
-const STORE = "pbp-menu-week";
 const ERRORS: Record<string, string> = {
   too_low: "Cette cible est trop basse pour ta taille (IMC inférieur à 20).",
   above_current: "La cible doit être inférieure ou égale à ton poids actuel.",
+  rate_too_high: "Ce rythme est trop rapide pour ton poids : choisis-en un plus lent.",
   no_weighing: "Il faut une pesée Withings avant de fixer un objectif.",
+  invalid: "Vérifie les valeurs saisies.",
 };
-const PACE: Record<GoalStatus["pace"], string> = {
-  unknown: "Pèse-toi au moins 2 fois cette semaine pour te situer sur la courbe.",
-  reached: "🎯 Objectif atteint : on stabilise.",
-  too_fast: "⚠️ Tu descends plus vite que prévu : mange davantage, surtout autour des sorties.",
-  on_track: "✅ Tu es sur la courbe.",
-  behind: "Un peu au-dessus de la courbe : regarde la tendance sur plusieurs semaines, sans te restreindre brutalement.",
+const PACE: Record<WeightGoal["pace"], [string, string]> = {
+  unknown: ["info", "Pèse-toi au moins 2 fois cette semaine pour te situer sur la courbe."],
+  reached: ["ok", "Objectif atteint : on stabilise."],
+  too_fast: ["alerte", "Tu descends plus vite que prévu : mange davantage, surtout autour des sorties. Si ça continue sans raison, parles-en à un médecin."],
+  on_track: ["ok", "Tu es sur la courbe, continue comme ça."],
+  behind: ["info", "Un peu au-dessus de la courbe. Regarde la tendance sur plusieurs semaines, sans te restreindre brutalement."],
 };
 const kg = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} kg`;
-const hm = (min: number | null) => (min === null ? "—" : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`);
 const num = (v: FormDataEntryValue | null) => Number(String(v).replace(",", "."));
+const utc = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { ...o, timeZone: "UTC" });
+const isBig = (t?: DayType) => t === "longue" || t === "brevet";
 
-function storedTypes(): DayType[] {
+// Choix de la personne sur cet appareil : type de journée et « autre idée », par date.
+type Choices = Record<string, { type?: DayType; swaps?: number[] }>;
+const STORE = "pbp.menus";
+function readChoices(): Choices {
   try {
-    const l = JSON.parse(localStorage.getItem(STORE) ?? "") as DayType[];
-    if (l.length === 7 && l.every((t) => t in DAY_LABEL)) return l;
+    const all = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Choices;
+    const limit = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    return Object.fromEntries(Object.entries(all).filter(([date]) => date >= limit));
   } catch {
-    /* stockage absent ou vide */
+    return {};
   }
-  return DEFAULT_TYPES;
 }
 
-export function HealthPlanCard({ weekKg }: { weekKg: number | null }) {
-  const [plan, setPlan] = useState<HealthPlan | null>(null);
-  const [status, setStatus] = useState<GoalStatus | null>(null);
+export function GoalCard({ data, reload }: { data: WithingsData; reload: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [types, setTypes] = useState<DayType[]>(storedTypes);
-  const [day, setDay] = useState(() => (new Date().getDay() + 6) % 7);
+  const [busy, setBusy] = useState(false);
+  const g = data.goal;
 
-  const load = useCallback(async () => {
-    try {
-      setPlan(await getHealthPlan());
-      setStatus(await getGoalStatus(weekKg));
-    } catch {
-      setError("Impossible de charger ton programme.");
-    }
-  }, [weekKg]);
-  useEffect(() => void load(), [load]);
-
-  const run = (action: () => Promise<unknown>) => {
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
     setError(null);
-    action()
-      .then(load)
-      .catch((e: Error) => setError(ERRORS[e.message] ?? "L'action a échoué."));
-  };
+    try {
+      await action();
+      await reload();
+    } catch (e) {
+      setError(ERRORS[(e as Error).message] ?? "L'action a échoué : réessaie.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    run(() => saveGoal({ targetKg: num(f.get("targetKg")), heightCm: Math.round(num(f.get("heightCm"))), weeklyKg: num(f.get("weeklyKg")) }));
+    void run(() => saveGoal({ targetKg: num(f.get("targetKg")), heightCm: Math.round(num(f.get("heightCm"))), weeklyKg: num(f.get("weeklyKg")) }));
   }
 
-  function setType(t: DayType) {
-    const next = types.map((x, i) => (i === day ? t : x));
-    setTypes(next);
+  const [level, text] = g ? (g.taper ? ["info", "PBP approche : on stabilise, sans restriction."] : PACE[g.pace]) : ["info", ""];
+  const current = data.report?.weekKg ?? data.report?.latestKg ?? null;
+  return (
+    <section className="panel">
+      <h3 className="sv-h">Mon objectif</h3>
+      {g && (
+        <>
+          <div className="hp-facts">
+            <div><span>Cible</span><b>{kg(g.targetKg)}</b></div>
+            <div><span>Reste</span><b>{current === null ? "—" : kg(Math.max(0, current - g.targetKg))}</b></div>
+            <div><span>Prévu vers le</span><b>{utc(g.reachedOn, { day: "numeric", month: "short" })}</b></div>
+          </div>
+          <p className={`sv-insight sv-border-${level}`}>{text}</p>
+        </>
+      )}
+      <WeightChart measures={data.measures} goal={g} />
+      {g?.lateForPbp && <p className="sv-sub">À ce rythme, la cible tombe après le 1er août 2027. Mieux vaut arriver en forme à PBP que forcer.</p>}
+      <Disclosure title={g ? "Modifier mon objectif" : "Fixer un objectif de poids"} summary={g ? `${g.weeklyKg.toLocaleString("fr-FR")} kg par semaine` : "Facultatif, visible par toi seul"} defaultOpen={!g}>
+        <form className="sv-form hp-form" onSubmit={submit} key={g?.startAt ?? "new"}>
+          <div className="sv-row">
+            <label className="sv-grow">Poids visé (kg)<input name="targetKg" inputMode="decimal" required defaultValue={g?.targetKg} /></label>
+            <label className="sv-grow">Taille (cm)<input name="heightCm" inputMode="numeric" required defaultValue={g?.heightCm} /></label>
+            <label className="sv-grow">Rythme
+              <select name="weeklyKg" defaultValue={g?.weeklyKg ?? 0.3}>
+                <option value="0.2">Doux : 0,2 kg par semaine</option>
+                <option value="0.3">Conseillé : 0,3 kg par semaine</option>
+                <option value="0.5">Soutenu : 0,5 kg par semaine</option>
+              </select>
+            </label>
+          </div>
+          {g && <p className="sv-sub">La courbe repartira de ton poids actuel.</p>}
+          <div className="sv-actions">
+            <button type="submit" className="ghost active" disabled={busy}>{busy ? "Enregistrement…" : g ? "Mettre à jour" : "Fixer mon objectif"}</button>
+            {g && <button type="button" className="ghost rb-danger" disabled={busy} onClick={() => confirm("Retirer ton objectif de poids ?") && void run(deleteGoal)}>Retirer</button>}
+          </div>
+        </form>
+      </Disclosure>
+      {error && <div className="sv-warn" role="alert">⚠️ {error}</div>}
+      <p className="sv-sub">Repères généraux. Avant de viser un poids, parles-en à un médecin ou à un diététicien du sport.</p>
+    </section>
+  );
+}
+
+function MenusCard({ plan, goal, weightKg }: { plan: HealthPlan; goal: WeightGoal | null; weightKg: number | null }) {
+  const [choices, setChoices] = useState<Choices>(readChoices);
+  const [selected, setSelected] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const types = plan.days.map((d) => choices[d.date]?.type ?? d.type);
+  const days: DayInput[] = plan.days.map((d, i) => ({ date: d.date, type: types[i], eve: isBig(types[i + 1]) && !isBig(types[i]), swaps: choices[d.date]?.swaps ?? [] }));
+  const day = days[selected];
+  const lighten = Boolean(goal && !goal.taper && (goal.pace === "on_track" || goal.pace === "behind"));
+  const menu = dayPlan(day, lighten, weightKg);
+  const list = shoppingList(days);
+  const why = choices[day.date]?.type ? "Choisi par toi" : plan.days[selected].why;
+
+  function change(patch: Choices[string]) {
+    const next = { ...choices, [day.date]: { ...choices[day.date], ...patch } };
+    setChoices(next);
     try {
       localStorage.setItem(STORE, JSON.stringify(next));
     } catch {
-      /* non mémorisé */
+      /* stockage indisponible : choix gardé jusqu'au rechargement */
+    }
+  }
+  async function copyList() {
+    const text = list.map((a) => `${a.aisle}\n${a.items.map(([n]) => `- ${n}`).join("\n")}`).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copie la liste :", text);
     }
   }
 
-  if (!plan) return error ? <div className="error-banner" role="alert">{error}</div> : null;
-  const lighten = !status?.taper && (status?.pace === "on_track" || status?.pace === "behind");
-  const today = dayPlan(types[day], day, lighten);
-
   return (
     <section className="panel">
-      <h2 style={{ marginTop: 0 }}>Objectif, menus et sommeil</h2>
-      {error && <div className="sv-warn" role="alert">⚠️ {error}</div>}
-
-      <h3>Mon objectif</h3>
-      {plan.goal && status && (
-        <>
-          <p>
-            Cible <strong>{kg(plan.goal.targetKg)}</strong> (départ {kg(plan.goal.startKg)}). Repère de la semaine : <strong>{kg(status.plannedKg)}</strong>. Cible prévue le {new Date(status.reachedOn).toLocaleDateString("fr-FR")}.
-          </p>
-          <p>{status.taper ? "PBP approche : on stabilise, sans restriction." : PACE[status.pace]}</p>
-          {status.lateForPbp && <p>⚠️ À ce rythme, la cible tombe après le 1er août. Garde le rythme plutôt que de forcer.</p>}
-        </>
-      )}
-      <form onSubmit={submit} key={plan.goal ? `${plan.goal.targetKg}-${plan.goal.weeklyKg}` : "new"}>
+      <h3 className="sv-h">Mes menus</h3>
+      <div className="hp-week" role="group" aria-label="Choisir un jour">
+        {days.map((d, i) => (
+          <button key={d.date} type="button" aria-pressed={i === selected} onClick={() => setSelected(i)} aria-label={`${utc(d.date, { weekday: "long", day: "numeric", month: "long" })}, ${DAY_LABEL[d.type]}`}>
+            <span>{i === 0 ? "Auj." : utc(d.date, { weekday: "short" })}</span>
+            <b>{Number(d.date.slice(8))}</b>
+            <i aria-hidden="true">{DAY_ICON[d.type]}</i>
+          </button>
+        ))}
+      </div>
+      <div className="hp-dayhead">
+        <div>
+          <strong className="hp-date">{utc(day.date, { weekday: "long", day: "numeric", month: "long" })}</strong>
+          {why && <div className="sv-sub">{why}</div>}
+        </div>
         <label>
-          Poids visé (kg) <input name="targetKg" inputMode="decimal" required defaultValue={plan.goal?.targetKg} />
-        </label>
-        <label>
-          Taille (cm) <input name="heightCm" inputMode="numeric" required defaultValue={plan.goal?.heightCm} />
-        </label>
-        <label>
-          Rythme
-          <select name="weeklyKg" defaultValue={plan.goal?.weeklyKg ?? 0.3}>
-            <option value="0.2">0,2 kg par semaine</option>
-            <option value="0.3">0,3 kg par semaine</option>
-            <option value="0.5">0,5 kg par semaine</option>
+          <span className="sr-only">Type de journée</span>
+          <select className="hp-field" value={day.type} onChange={(e) => change({ type: e.target.value as DayType })}>
+            {(Object.keys(DAY_LABEL) as DayType[]).map((t) => <option key={t} value={t}>{DAY_LABEL[t]}</option>)}
           </select>
         </label>
-        <button type="submit" className="ghost">{plan.goal ? "Mettre à jour" : "Fixer mon objectif"}</button>{" "}
-        {plan.goal && <button type="button" className="ghost rb-danger" onClick={() => run(deleteGoal)}>Retirer l'objectif</button>}
-      </form>
-      <p><small>Ce sont des repères généraux. Avant de viser un poids, parles-en à un médecin ou à un diététicien du sport.</small></p>
-
-      <h3>Mes menus</h3>
-      <label>
-        Jour
-        <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
-          {WEEK.map((w, i) => <option key={w} value={i}>{w}</option>)}
-        </select>
-      </label>
-      <label>
-        Programme du jour
-        <select value={types[day]} onChange={(e) => setType(e.target.value as DayType)}>
-          {Object.entries(DAY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </label>
-      <ul>
-        {today.meals.map((m) => <li key={m.name}><strong>{m.name} :</strong> {m.text}</li>)}
-        {today.ride && <li><strong>En roulant :</strong> {today.ride}</li>}
+      </div>
+      <p className="sv-insight sv-border-info">{menu.tip}</p>
+      <ul className="hp-meals">
+        {menu.meals.map((m, i) => (
+          <li key={m.name}>
+            <div><span>{m.name}</span>{m.text}</div>
+            <button type="button" className="ghost" aria-label={`Autre idée pour : ${m.name}`} title="Autre idée" onClick={() => change({ swaps: MEALS.map((_, k) => (day.swaps[k] ?? 0) + (k === i ? 1 : 0)) })}>↻</button>
+          </li>
+        ))}
+        {menu.ride && <li><div><span>Sur le vélo</span>{menu.ride}</div></li>}
       </ul>
-      <p>{today.tip}</p>
-      <details>
-        <summary>Liste de courses de la semaine</summary>
-        <ul>{shoppingList(types).map(([item, n]) => <li key={item}>{item} ({n} repas)</li>)}</ul>
-      </details>
-
-      <h3>Mon sommeil</h3>
-      <p>
-        3 dernières nuits : <strong>{hm(plan.sleep.recentAvg)}</strong> · 7 jours : <strong>{hm(plan.sleep.weekAvg)}</strong>
-      </p>
-      <p>{plan.sleep.advice}</p>
-      <details>
-        <summary>Relier mon Apple Watch (raccourci iPhone)</summary>
-        <ol>
-          <li>Crée ta clé personnelle ci-dessous et copie-la : elle n'est affichée qu'une fois.</li>
-          <li>Dans Raccourcis, ajoute « Rechercher des échantillons Santé » : type Sommeil, date de début dans le dernier jour.</li>
-          <li>« Répéter pour chaque » échantillon : une action Texte « début;fin;valeur », avec les deux dates au format ISO 8601, heure incluse.</li>
-          <li>Après la boucle, « Combiner le texte » les résultats avec des retours à la ligne.</li>
-          <li>« Obtenir le contenu de l'URL » : <code>{window.location.origin}/api/health-plan/sleep</code>, méthode POST, en-tête <code>Authorization</code> = <code>Bearer TA_CLÉ</code>, corps JSON avec le champ <code>samples</code> = le texte combiné.</li>
-          <li>Dans Automatisation, lance ce raccourci chaque matin.</li>
-        </ol>
-        <button type="button" className="ghost" onClick={() => run(async () => setToken(await createSleepKey()))}>{plan.hasKey ? "Remplacer ma clé" : "Créer ma clé"}</button>{" "}
-        {plan.hasKey && <button type="button" className="ghost rb-danger" onClick={() => confirm("Couper le raccourci et effacer tes nuits ?") && run(async () => { await deleteSleep(); setToken(null); })}>Effacer mon sommeil</button>}
-        {token && <p><code style={{ wordBreak: "break-all" }}>{token}</code></p>}
-      </details>
+      {menu.grams && (
+        <p className="sv-sub">
+          Repères pour ta journée : {menu.grams.protein[0]} à {menu.grams.protein[1]} g de protéines, {menu.grams.carbs[0]} à {menu.grams.carbs[1]} g de glucides{isBig(day.type) ? " (vélo compris)" : ""}.
+        </p>
+      )}
+      <Disclosure title="Liste de courses des 7 jours" summary={`${list.reduce((s, a) => s + a.items.length, 0)} produits`}>
+        <div className="hp-shop">
+          {list.map((a) => (
+            <div key={a.aisle}>
+              <strong>{a.aisle}</strong>
+              {a.items.map(([item, n]) => (
+                <label key={item}><input type="checkbox" /> <span>{item}{n > 1 && <small> × {n} repas</small>}</span></label>
+              ))}
+            </div>
+          ))}
+        </div>
+        <button type="button" className="ghost" onClick={copyList}>{copied ? "✓ Copiée" : "Copier la liste"}</button>
+      </Disclosure>
     </section>
+  );
+}
+
+function SleepCard({ plan, reload }: { plan: HealthPlan; reload: () => Promise<void> }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const has = plan.nights.length > 0;
+
+  async function run(action: () => Promise<void>) {
+    setError(false);
+    try {
+      await action();
+      await reload();
+    } catch {
+      setError(true);
+    }
+  }
+  return (
+    <section className="panel">
+      <h3 className="sv-h">Mon sommeil</h3>
+      {has ? (
+        <>
+          <div className="hp-facts">
+            <div><span>Dernière nuit</span><b>{hm(plan.nights[0].asleep)}</b></div>
+            <div><span>3 nuits</span><b>{hm(plan.sleep.recentAvg)}</b></div>
+            <div><span>7 nuits</span><b>{hm(plan.sleep.weekAvg)}</b></div>
+          </div>
+          <SleepBars nights={plan.nights} />
+          <p className="sv-sub">Pointillés : 7 h, un repère courant chez l'adulte.</p>
+          <p>{plan.sleep.advice}</p>
+        </>
+      ) : (
+        <p>{plan.hasKey ? "⏳ Clé créée, aucune nuit reçue pour l'instant. Lance le raccourci une fois à la main pour vérifier." : "Ton Apple Watch peut envoyer tes nuits ici chaque matin, grâce à un raccourci sur ton iPhone. Seules la date et la durée sont enregistrées."}</p>
+      )}
+      <Disclosure title="Relier mon Apple Watch" summary={has ? "✓ Nuits reçues" : plan.hasKey ? "En attente d'une première nuit" : "Environ 5 minutes"} tone={has ? "ok" : "muted"} defaultOpen={plan.hasKey && !has}>
+        <ol className="sv-steps">
+          <li>Crée ta clé avec le bouton ci-dessous et copie-la.</li>
+          <li>Dans l'app <strong>Raccourcis</strong>, crée un raccourci avec l'action <strong>Rechercher des échantillons de santé</strong> : type « Sommeil », date de début dans le dernier jour.</li>
+          <li>Ajoute <strong>Répéter avec chaque élément</strong>. Dedans, une action <strong>Texte</strong> : date de début, point-virgule, date de fin, point-virgule, valeur. Règle les deux dates au format <strong>ISO 8601</strong> avec l'heure.</li>
+          <li>Après la boucle, ajoute <strong>Combiner le texte</strong> avec de nouvelles lignes.</li>
+          <li>Ajoute <strong>Obtenir le contenu de l'URL</strong> : méthode POST, en-tête <code>Authorization</code> avec la ligne ci-dessous, corps JSON avec un champ texte <code>samples</code> contenant le texte combiné.</li>
+          <li>Dans l'onglet <strong>Automatisation</strong>, lance-le chaque matin, sans confirmation.</li>
+        </ol>
+        <div className="hp-setup">
+          <CopyField label="Adresse à appeler" value={`${window.location.origin}/api/health-plan/sleep`} />
+          {token && (
+            <>
+              <CopyField label="Valeur de l'en-tête Authorization" value={`Bearer ${token}`} />
+              <p className="sv-sub">Copie cette ligne maintenant : elle ne sera plus affichée. Ne la partage pas.</p>
+            </>
+          )}
+          <div className="sv-actions">
+            <button type="button" className="ghost" onClick={() => (!plan.hasKey || confirm("L'ancienne clé ne marchera plus. Continuer ?")) && void run(async () => setToken(await createSleepKey()))}>{plan.hasKey ? "Remplacer ma clé" : "Créer ma clé"}</button>
+            {(plan.hasKey || has) && <button type="button" className="ghost rb-danger" onClick={() => confirm("Couper le raccourci et effacer tes nuits ?") && void run(async () => { await deleteSleep(); setToken(null); })}>Tout effacer</button>}
+          </div>
+          {error && <div className="sv-warn" role="alert">⚠️ L'action a échoué : réessaie.</div>}
+        </div>
+      </Disclosure>
+    </section>
+  );
+}
+
+export function HealthPlanCards({ data, reload }: { data: WithingsData; reload: () => Promise<void> }) {
+  const [plan, setPlan] = useState<HealthPlan | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => getHealthPlan().then((p) => { setPlan(p); setFailed(false); }).catch(() => setFailed(true)), []);
+  useEffect(() => void load(), [load]);
+
+  return (
+    <>
+      {plan && (
+        <section className={`panel hp-today sv-border-${plan.advice.level}`}>
+          <div className="sv-label">Conseil du jour</div>
+          <p className="sv-headline">{plan.advice.title}</p>
+          <p>{plan.advice.text}</p>
+        </section>
+      )}
+      <GoalCard data={data} reload={reload} />
+      {failed && !plan && <div className="error-banner" role="alert">Impossible de charger tes menus et ton sommeil.</div>}
+      {plan && <MenusCard plan={plan} goal={data.goal} weightKg={data.report?.weekKg ?? data.report?.latestKg ?? null} />}
+      {plan && <SleepCard plan={plan} reload={load} />}
+    </>
   );
 }

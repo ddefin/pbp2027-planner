@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { HealthPlanCard } from "./HealthPlanCard";
+import { HealthPlanCards } from "./HealthPlanCard";
 import { disconnectWithings, getWithings, getWithingsConnectUrl, type WithingsData } from "../../api/withings";
 
 const RETURN_TEXT: Record<string, string> = {
@@ -17,12 +17,10 @@ export function BodyCard() {
   const [error, setError] = useState<string | null>(null);
   const [notice] = useState(() => RETURN_TEXT[new URLSearchParams(window.location.search).get("withings") ?? ""] ?? null);
 
-  const load = useCallback(() => {
-    getWithings().then(setData).catch(() => setError("Impossible de charger les pesées."));
-  }, []);
+  const load = useCallback(() => getWithings().then(setData).catch(() => setError("Impossible de charger les pesées.")), []);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("withings")) window.history.replaceState(null, "", `${window.location.pathname}#strava`);
-    load();
+    void load();
   }, [load]);
 
   async function connect() {
@@ -36,7 +34,7 @@ export function BodyCard() {
   async function disconnect() {
     if (!confirm("Déconnecter la balance Withings ?")) return;
     await disconnectWithings().catch(() => setError("Déconnexion impossible."));
-    load();
+    void load();
   }
 
   if (error) return <div className="error-banner" role="alert">{error}</div>;
@@ -45,7 +43,7 @@ export function BodyCard() {
   return (
     <>
     <section className="panel">
-      <h2 style={{ marginTop: 0 }}>Poids et récupération</h2>
+      <h2 style={{ margin: "0 0 12px" }}>Poids et récupération</h2>
       {notice && <div className="sv-notice" role="status">{notice}</div>}
       {data.error && <div className="sv-warn">⚠️ {data.error}</div>}
       {!data.connected ? (
@@ -83,7 +81,7 @@ export function BodyCard() {
         </>
       )}
     </section>
-    {data.connected && <HealthPlanCard weekKg={r?.weekKg ?? null} />}
+    {data.connected && !data.error && <HealthPlanCards data={data} reload={load} />}
     </>
   );
 }
