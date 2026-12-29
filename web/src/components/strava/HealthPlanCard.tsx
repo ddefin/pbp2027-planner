@@ -65,7 +65,7 @@ export function GoalCard({ data, reload }: { data: WithingsData; reload: () => P
   const [level, text] = g ? (g.taper ? ["info", "PBP approche : on stabilise, sans restriction."] : PACE[g.pace]) : ["info", ""];
   const current = data.report?.weekKg ?? data.report?.latestKg ?? null;
   return (
-    <section className="panel">
+    <div className="hp-objective">
       <h3 className="sv-h">Mon objectif</h3>
       {g && (
         <>
@@ -101,7 +101,7 @@ export function GoalCard({ data, reload }: { data: WithingsData; reload: () => P
       </Disclosure>
       {error && <div className="sv-warn" role="alert">⚠️ {error}</div>}
       <p className="sv-sub">Repères généraux. Avant de viser un poids, parles-en à un médecin ou à un diététicien du sport.</p>
-    </section>
+    </div>
   );
 }
 
@@ -252,7 +252,7 @@ function SleepCard({ plan, reload }: { plan: HealthPlan; reload: () => Promise<v
   );
 }
 
-export function HealthPlanCards({ data, reload }: { data: WithingsData; reload: () => Promise<void> }) {
+export function HealthPlanCards({ data }: { data: WithingsData }) {
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => getHealthPlan().then((p) => { setPlan(p); setFailed(false); }).catch(() => setFailed(true)), []);
@@ -267,7 +267,6 @@ export function HealthPlanCards({ data, reload }: { data: WithingsData; reload: 
           <p>{plan.advice.text}</p>
         </section>
       )}
-      <GoalCard data={data} reload={reload} />
       {failed && !plan && <div className="error-banner" role="alert">Impossible de charger tes menus et ton sommeil.</div>}
       {plan && <MenusCard plan={plan} goal={data.goal} weightKg={data.report?.weekKg ?? data.report?.latestKg ?? null} />}
       {plan && <SleepCard plan={plan} reload={load} />}

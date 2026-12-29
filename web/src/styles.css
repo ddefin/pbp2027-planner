@@ -6609,6 +6609,7 @@ html {
 .hp-today.sv-border-info { border-left-color: #6c8ebf; }
 .hp-today p { margin: 0; }
 .hp-today .sv-headline { margin-bottom: 4px; }
+.hp-objective { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .hp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
 .hp-facts div { display: grid; gap: 2px; align-content: start; }
 .hp-facts span { font-size: 12.5px; color: var(--fg-muted); }
