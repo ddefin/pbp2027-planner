@@ -55,9 +55,7 @@ export function BodyCard() {
   if (!data || !data.configured) return null;
   const r = data.report;
   const [summary, tone] = closedSummary(data);
-  return (
-    <>
-    <section className="panel">
+  const weight = (
       <Disclosure title="⚖️ Poids et récupération" summary={summary} tone={tone} defaultOpen={Boolean(notice || data.error)} storageKey="strava.poids">
       {notice && <div className="sv-notice" role="status">{notice}</div>}
       {data.error && <div className="sv-warn">⚠️ {data.error}</div>}
@@ -99,8 +97,7 @@ export function BodyCard() {
         </>
       )}
       </Disclosure>
-    </section>
-    {data.connected && !data.error && <HealthPlanCards data={data} />}
-    </>
   );
+  if (!data.connected || data.error) return <section className="panel">{weight}</section>;
+  return <HealthPlanCards data={data}>{weight}</HealthPlanCards>;
 }

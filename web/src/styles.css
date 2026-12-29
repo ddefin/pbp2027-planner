@@ -2121,13 +2121,13 @@ button.link {
   font-weight: 600;
 }
 .disc-ok {
-  color: #15803d;
+  color: var(--ok);
 }
 .disc-warn {
-  color: #b45309;
+  color: var(--warn);
 }
 .disc-error {
-  color: #b91c1c;
+  color: var(--bad);
 }
 .disc-muted {
   color: var(--fg-muted);
