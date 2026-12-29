@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { HealthPlanCards } from "./HealthPlanCard";
+import { Disclosure, type DisclosureTone } from "../Disclosure";
+import { GoalCard, HealthPlanCards } from "./HealthPlanCard";
 import { disconnectWithings, getWithings, getWithingsConnectUrl, type WithingsData } from "../../api/withings";
 
 const RETURN_TEXT: Record<string, string> = {
@@ -11,6 +12,19 @@ const RETURN_TEXT: Record<string, string> = {
 
 const ICON = { ok: "✅", attention: "⚠️", alerte: "🚨", info: "ℹ️" } as const;
 const fr = (n: number | null | undefined, unit: string) => (n === null || n === undefined ? "—" : `${n.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} ${unit}`);
+
+// Ligne visible quand la section est repliée : une alerte passe toujours avant les chiffres.
+function closedSummary(data: WithingsData): [string, DisclosureTone] {
+  if (data.error) return [`⚠️ ${data.error}`, "warn"];
+  if (!data.connected) return ["Relier ma balance Withings", "muted"];
+  const alert = data.report?.insights.find((i) => i.level === "alerte") ?? data.report?.insights.find((i) => i.level === "attention");
+  if (alert) return [`⚠️ ${alert.title}`, "warn"];
+  if (data.goal?.pace === "too_fast" && !data.goal.taper) return ["⚠️ Tu descends plus vite que prévu", "warn"];
+  const current = data.report?.weekKg ?? data.report?.latestKg ?? null;
+  if (current === null) return ["Aucune pesée récente", "muted"];
+  const short = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} kg`;
+  return [`${short(current)}${data.goal ? ` · objectif ${short(data.goal.targetKg)}` : ""}`, "muted"];
+}
 
 export function BodyCard() {
   const [data, setData] = useState<WithingsData | null>(null);
@@ -40,10 +54,11 @@ export function BodyCard() {
   if (error) return <div className="error-banner" role="alert">{error}</div>;
   if (!data || !data.configured) return null;
   const r = data.report;
+  const [summary, tone] = closedSummary(data);
   return (
     <>
     <section className="panel">
-      <h2 style={{ margin: "0 0 12px" }}>Poids et récupération</h2>
+      <Disclosure title="⚖️ Poids et récupération" summary={summary} tone={tone} defaultOpen={Boolean(notice || data.error)} storageKey="strava.poids">
       {notice && <div className="sv-notice" role="status">{notice}</div>}
       {data.error && <div className="sv-warn">⚠️ {data.error}</div>}
       {!data.connected ? (
@@ -77,11 +92,15 @@ export function BodyCard() {
               ))}
             </>
           )}
-          <button type="button" className="ghost rb-danger" onClick={disconnect}>Déconnecter la balance</button>
+          {!data.error && <GoalCard data={data} reload={load} />}
+          <div className="sv-actions">
+            <button type="button" className="ghost rb-danger" onClick={disconnect}>Déconnecter la balance</button>
+          </div>
         </>
       )}
+      </Disclosure>
     </section>
-    {data.connected && !data.error && <HealthPlanCards data={data} reload={load} />}
+    {data.connected && !data.error && <HealthPlanCards data={data} />}
     </>
   );
 }
