@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createSleepKey, deleteGoal, deleteSleep, getHealthPlan, saveGoal, type HealthPlan } from "../../api/health";
 import type { WeightGoal, WithingsData } from "../../api/withings";
 import { DAY_ICON, DAY_LABEL, MEALS, dayPlan, shoppingList, type DayInput, type DayType } from "../../lib/menus";
@@ -138,8 +138,7 @@ function MenusCard({ plan, goal, weightKg }: { plan: HealthPlan; goal: WeightGoa
   }
 
   return (
-    <section className="panel">
-      <h3 className="sv-h">Mes menus</h3>
+    <Disclosure title="🍽️ Mes menus" summary={`Aujourd'hui : ${DAY_LABEL[days[0].type]}`} storageKey="strava.menus">
       <div className="hp-week" role="group" aria-label="Choisir un jour">
         {days.map((d, i) => (
           <button key={d.date} type="button" aria-pressed={i === selected} onClick={() => setSelected(i)} aria-label={`${utc(d.date, { weekday: "long", day: "numeric", month: "long" })}, ${DAY_LABEL[d.type]}`}>
@@ -189,7 +188,7 @@ function MenusCard({ plan, goal, weightKg }: { plan: HealthPlan; goal: WeightGoa
         </div>
         <button type="button" className="ghost" onClick={copyList}>{copied ? "✓ Copiée" : "Copier la liste"}</button>
       </Disclosure>
-    </section>
+    </Disclosure>
   );
 }
 
@@ -208,8 +207,11 @@ function SleepCard({ plan, reload }: { plan: HealthPlan; reload: () => Promise<v
     }
   }
   return (
-    <section className="panel">
-      <h3 className="sv-h">Mon sommeil</h3>
+    <Disclosure
+      title="🌙 Mon sommeil"
+      summary={has ? `Dernière nuit ${hm(plan.nights[0].asleep)} · 7 nuits ${hm(plan.sleep.weekAvg)}` : plan.hasKey ? "En attente d'une première nuit" : "Relier mon Apple Watch"}
+      storageKey="strava.sommeil"
+    >
       {has ? (
         <>
           <div className="hp-facts">
@@ -248,16 +250,18 @@ function SleepCard({ plan, reload }: { plan: HealthPlan; reload: () => Promise<v
           {error && <div className="sv-warn" role="alert">⚠️ L'action a échoué : réessaie.</div>}
         </div>
       </Disclosure>
-    </section>
+    </Disclosure>
   );
 }
 
-export function HealthPlanCards({ data }: { data: WithingsData }) {
+// Conseil du jour toujours visible, puis poids (`children`), menus et sommeil, repliables.
+export function HealthPlanCards({ data, children }: { data: WithingsData; children: ReactNode }) {
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => getHealthPlan().then((p) => { setPlan(p); setFailed(false); }).catch(() => setFailed(true)), []);
   useEffect(() => void load(), [load]);
 
+  if (!plan && !failed) return null; // tout s'affiche d'un coup, sans décaler la page
   return (
     <>
       {plan && (
@@ -268,8 +272,11 @@ export function HealthPlanCards({ data }: { data: WithingsData }) {
         </section>
       )}
       {failed && !plan && <div className="error-banner" role="alert">Impossible de charger tes menus et ton sommeil.</div>}
-      {plan && <MenusCard plan={plan} goal={data.goal} weightKg={data.report?.weekKg ?? data.report?.latestKg ?? null} />}
-      {plan && <SleepCard plan={plan} reload={load} />}
+      <section className="panel">
+        {children}
+        {plan && <MenusCard plan={plan} goal={data.goal} weightKg={data.report?.weekKg ?? data.report?.latestKg ?? null} />}
+        {plan && <SleepCard plan={plan} reload={load} />}
+      </section>
     </>
   );
 }
