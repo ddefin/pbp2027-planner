@@ -224,6 +224,10 @@ d'un autre utilisateur répond 404, sans même confirmer son existence.
 
 Hors réseau, « Pointer ma position » / « Je suis à ce km » / « Pointé ✔ » ne sont plus perdus : le pointage est gardé dans le téléphone (localStorage, `pbp.checkinQueue`) avec son **heure réelle** et un identifiant anti-doublon (`clientId`). Dès que le réseau revient (événement `online`, ou toutes les 30 s page ouverte), la file est renvoyée dans l'ordre ; seul le **dernier** pointage est publié sur le canal (les autres sont enregistrés avec `announce:false`). Un renvoi du même `clientId` est ignoré par le serveur (HTTP 200, `duplicate:true`). Un pointage reçu plus de 20 min après son heure réelle est annoncé « envoyé avec retard » et sans météo « maintenant ». La session est mémorisée pour que la page reste utilisable sans réseau (seule une vraie réponse 401 déconnecte).
 
+## Pointage automatique par tracker GPS
+
+Si le champ « LiveTrack » contient un lien de suivi `https://lameteoducyclo.fr/suivi.html#c=…`, `src/lib/trackerCheckins.ts` le lit toutes les 2 min, de 15 min avant le départ à 2 h après le délai. Il pointe le départ, chaque contrôle (heure interpolée), le repos à une étape prévue et l'arrivée ; entre-temps, un pointage silencieux toutes les 20 min garde la page et les alertes à jour. Après une coupure, seul le dernier événement est publié. Les messages écrits par le cycliste sur la page de suivi sont recopiés une fois sur le canal. Pas d'alerte de silence pendant un repos à l'étape (jusqu'à 1 h après la reprise prévue, ou 12 h). Seules les données visibles d'un invité sont lues : la zone privée reste masquée.
+
 ## Alertes proactives sur le canal
 
 Un passage toutes les 10 min (`src/lib/roadbookAlerts.ts`) pour les roadbooks avec départ renseigné et publication activée :
