@@ -1,5 +1,6 @@
 import { tabListKeys, tabStop } from "../../lib/tabs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isTrackerUrl } from "../../../../src/shared/trackerUrl";
 import type { TrackPoint } from "../../api/brmCatalog";
 import type { PbpControl, RouteWaypoint } from "../../api/pbpRoutes";
 import type { RoadbookPoi, RoadbookSettings } from "../../api/roadbooks";
@@ -251,7 +252,7 @@ export function RoadbookView({
         <section className="panel">
           {data.liveTrackUrl && (
             <a className="rb-livetrack no-print" href={data.liveTrackUrl} target="_blank" rel="noreferrer">
-              📡 Position en direct sur Garmin LiveTrack ↗
+              📡 {isTrackerUrl(data.liveTrackUrl) ? "Position en direct" : "Position en direct sur Garmin LiveTrack"} ↗
             </a>
           )}
 

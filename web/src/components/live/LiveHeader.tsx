@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { LiveView } from "../../api/roadbooks";
+import { isTrackerUrl } from "../../../../src/shared/trackerUrl";
 import { OnTimeBadge } from "./OnTimeCard";
 import { StatusBadge } from "./StatusBadge";
 import { ago, when, type LiveModel } from "./model";
@@ -54,8 +55,8 @@ export function LiveHeader({
         {(liveTrackUrl || beaconUrl) && (
           <div className="lv-head-links">
             {liveTrackUrl && (
-              <a className="lv-ext is-garmin" href={liveTrackUrl} target="_blank" rel="noopener noreferrer">
-                Suivre sur Garmin LiveTrack <ExternalLink size={15} aria-hidden="true" />
+              <a className={isTrackerUrl(liveTrackUrl) ? "lv-ext" : "lv-ext is-garmin"} href={liveTrackUrl} target="_blank" rel="noopener noreferrer">
+                {isTrackerUrl(liveTrackUrl) ? "Suivre en direct" : "Suivre sur Garmin LiveTrack"} <ExternalLink size={15} aria-hidden="true" />
               </a>
             )}
             {beaconUrl && (
