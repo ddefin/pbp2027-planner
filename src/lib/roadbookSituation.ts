@@ -462,6 +462,8 @@ export type CheckinInput = {
   clientId?: string | null;
   // false : enregistre sans publier (pointages rattrapés en lot : seul le dernier publie).
   announce?: boolean;
+  // Publié sans sonnerie (kilomètres franchis la nuit).
+  silent?: boolean;
 };
 
 type StoredCheckin = { id: string; km: number; lat: number | null; lon: number | null; source: string; status: string; message: string | null; at: Date };
@@ -473,7 +475,7 @@ export async function recordCheckin(
   roadbookId: string,
   input: CheckinInput,
 ): Promise<{ checkin: StoredCheckin; duplicate: boolean; announced: Promise<AnnounceOutcome> }> {
-  const { announce = true, clientId = null, at, ...data } = input;
+  const { announce = true, silent = false, clientId = null, at, ...data } = input;
 
   if (clientId) {
     const existing = await prisma.roadbookCheckin.findUnique({ where: { roadbookId_clientId: { roadbookId, clientId } } });
@@ -507,7 +509,7 @@ export async function recordCheckin(
 
     const chatId = config.telegramTrackingChatId;
     const result = chatId
-      ? await sendTelegramLong(chatId, message, { linkPreview: false })
+      ? await sendTelegramLong(chatId, message, { linkPreview: false, silent })
       : { ok: false as const, error: "Canal non configuré sur le serveur (TELEGRAM_TRACKING_CHAT_ID absente de .env.production)" };
     await prisma.roadbook.update({
       where: { id: roadbookId },

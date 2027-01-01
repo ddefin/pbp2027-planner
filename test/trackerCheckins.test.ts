@@ -138,6 +138,28 @@ describe("pointage automatique par le tracker", () => {
     expect(asked).toEqual([]);
   });
 
+  it("annonce les kilomètres ronds loin des contrôles, une seule fois, après un contrôle s'il y en a un", async () => {
+    await prisma.roadbook.update({ where: { id }, data: { startAt: new Date(Date.now() - 5 * 3600_000) } });
+    await prisma.roadbookCheckin.create({ data: { roadbookId: id, km: 90, source: "gps", at: new Date(Date.now() - 50 * 60_000) } });
+    suivi.points = ride(92, 104);
+    expect(await lib.checkTrackers()).toBe(1);
+    expect(sent[0]).toContain("100 km parcourus");
+    await again();
+    sent = [];
+    await lib.checkTrackers();
+    expect(sent).toEqual([]);
+
+    // Coupure du km 20 au km 60 : CP2 (km 31) et le km 50 sont enregistrés, seul CP2 est publié.
+    await prisma.roadbookCheckin.deleteMany({});
+    await prisma.roadbookCheckin.create({ data: { roadbookId: id, km: 20, source: "gps", at: new Date(Date.now() - 110 * 60_000) } });
+    suivi.points = ride(58, 62);
+    await again();
+    sent = [];
+    await lib.checkTrackers();
+    expect((await checkins()).map((c) => c.km)).toEqual([20, 31, 50]);
+    expect(sent.join()).not.toContain("50 km parcourus");
+  });
+
   it("dit le repos à l'étape et retient l'alerte de silence", async () => {
     await prisma.roadbook.update({ where: { id }, data: { startAt: new Date(Date.now() - 7 * 3600_000) } });
     await prisma.roadbookCheckin.create({ data: { roadbookId: id, km: 99, source: "gps", at: new Date(Date.now() - 4.2 * 3600_000) } });
@@ -181,6 +203,18 @@ describe("pointage automatique par le tracker", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ acces: false })));
     expect(await lib.checkTrackers()).toBe(0);
     expect(await checkins()).toEqual([]);
+  });
+});
+
+describe("kilomètres annoncés", () => {
+  it("adapte le rythme à la distance et évite les contrôles", () => {
+    expect(lib.milestones(203.8, [])).toEqual([50, 100, 150]);
+    expect(lib.milestones(203.8, [60, 148])).toEqual([100]);
+    expect(lib.milestones(300.1, [190])).toEqual([100]);
+    expect(lib.milestones(401.8, [])).toEqual([100, 200, 300]);
+    expect(lib.milestones(1000, [37.4, 109.1, 207.3, 230.2, 283.2, 349, 414.8, 955])).toEqual([300, 500, 600, 700, 800, 900]);
+    expect(lib.milestones(81, [])).toEqual([41]);
+    expect(lib.milestones(40, [])).toEqual([]);
   });
 });
 

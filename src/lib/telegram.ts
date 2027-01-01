@@ -51,7 +51,7 @@ export type TelegramSendResult = { ok: true } | { ok: false; error: string };
 // found" ou "Forbidden: bot is not a member of the channel chat") : sans lui, un canal
 // mal configuré échoue sans que personne ne sache pourquoi. Le refus est aussi écrit
 // dans les logs du conteneur (docker logs). Jamais d'exception : l'appelant continue.
-export async function sendTelegram(chatId: string, text: string, options: { linkPreview?: boolean } = {}): Promise<TelegramSendResult> {
+export async function sendTelegram(chatId: string, text: string, options: { linkPreview?: boolean; silent?: boolean } = {}): Promise<TelegramSendResult> {
   if (!config.telegramBotToken) return { ok: false, error: "TELEGRAM_BOT_TOKEN absent" };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
@@ -60,7 +60,7 @@ export async function sendTelegram(chatId: string, text: string, options: { link
     const res = await fetch(apiUrl("sendMessage"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: options.linkPreview === false }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: options.linkPreview === false, ...(options.silent ? { disable_notification: true } : {}) }),
       signal: controller.signal,
     });
     if (res.ok) {
@@ -109,7 +109,7 @@ export function splitTelegramMessage(text: string, max = TELEGRAM_MAX_CHARS): st
   return parts;
 }
 
-export async function sendTelegramLong(chatId: string, text: string, options: { linkPreview?: boolean } = {}): Promise<TelegramSendResult> {
+export async function sendTelegramLong(chatId: string, text: string, options: { linkPreview?: boolean; silent?: boolean } = {}): Promise<TelegramSendResult> {
   for (const part of splitTelegramMessage(text)) {
     const r = await sendTelegram(chatId, part, options);
     if (!r.ok) return r;
@@ -117,7 +117,7 @@ export async function sendTelegramLong(chatId: string, text: string, options: { 
   return { ok: true };
 }
 
-export async function sendTelegramMessage(chatId: string, text: string, options: { linkPreview?: boolean } = {}): Promise<boolean> {
+export async function sendTelegramMessage(chatId: string, text: string, options: { linkPreview?: boolean; silent?: boolean } = {}): Promise<boolean> {
   return (await sendTelegram(chatId, text, options)).ok;
 }
 
