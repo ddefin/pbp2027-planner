@@ -6647,3 +6647,8 @@ html {
 .hp-shop input:checked + span { text-decoration: line-through; color: var(--fg-muted); }
 .hp-shop small { color: var(--fg-muted); }
 .hp-setup { display: grid; gap: 10px; margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
+
+/* Crédits des cartes : liens soulignés, leur bleu seul ne se distingue pas assez du texte. */
+.leaflet-container .leaflet-control-attribution a {
+  text-decoration: underline;
+}
