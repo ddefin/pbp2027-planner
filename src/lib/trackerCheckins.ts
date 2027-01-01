@@ -187,7 +187,7 @@ async function followOne(r: Row, last: Last, start: number, nowS: number): Promi
   // Un contrôle, une étape ou l'arrivée passent avant un kilomètre rond.
   events.sort((a, b) => a.at - b.at);
   const isMark = (e: Event) => e.id.startsWith("t1000e:km:");
-  const main = events.findLastIndex((e) => !isMark(e));
+  const main = events.map((e) => !isMark(e)).lastIndexOf(true);
   const publishIndex = main >= 0 ? main : events.length - 1;
   const regular = events.length === 1 && /^t1000e:\d+$/.test(events[0].id);
   for (const [i, { id, at, ...e }] of events.entries()) {
