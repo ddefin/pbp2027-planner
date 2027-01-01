@@ -84,6 +84,21 @@ export function followRoute(route: RoutePoint[], positions: TrackerData["points"
   return out;
 }
 
+// Kilomètres annoncés entre les contrôles : tous les 100 km à partir de 250 km, tous les 50 km
+// sur un 200, la mi-parcours seulement en dessous de 150 km. Rien à moins de 15 km d'un
+// contrôle, du départ ou de l'arrivée, qui ont déjà leur message.
+export function milestones(totalKm: number, controlKms: number[]): number[] {
+  const step = totalKm >= 250 ? 100 : totalKm >= 150 ? 50 : 0;
+  const all = step ? Array.from({ length: Math.floor(totalKm / step) }, (_, i) => (i + 1) * step) : totalKm >= 60 ? [Math.round(totalKm / 2)] : [];
+  return all.filter((m) => [0, totalKm, ...controlKms].every((k) => Math.abs(k - m) >= 15));
+}
+
+// De 22 h à 7 h, un kilomètre franchi s'affiche sans faire sonner les téléphones.
+const isNight = (s: number) => {
+  const h = Number(new Date(s * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", timeZone: "Europe/Paris" }));
+  return h >= 22 || h < 7;
+};
+
 const running = new Set<string>();
 const time = (s: number) => new Date(s * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
@@ -133,7 +148,8 @@ async function followOne(r: Row, last: Last, start: number, nowS: number): Promi
   const events: Event[] = [];
   if (fromKm === null && path.length && path[0].km < 5) events.push({ ...path[0], source: "gps", message: "C'est parti !", id: "t1000e:depart" });
 
-  // Contrôles franchis entre deux positions : heure interpolée.
+  // Contrôles et kilomètres ronds franchis entre deux positions : heure interpolée.
+  const marks = milestones(total, controls.map((c) => c.km));
   let prevKm = fromKm ?? path[0]?.km ?? 0;
   let prevAt = fromKm === null ? (path[0]?.at ?? since) : since;
   for (const p of path) {
@@ -141,6 +157,11 @@ async function followOne(r: Row, last: Last, start: number, nowS: number): Promi
       if (c.km <= prevKm + 0.01 || p.km < c.km - CONTROL_RADIUS_KM || events.some((e) => e.id === `t1000e:cp:${Math.round(c.km * 10)}`)) continue;
       const part = Math.max(0, Math.min(1, (c.km - prevKm) / Math.max(0.01, p.km - prevKm)));
       events.push({ km: c.km, at: Math.round(prevAt + part * (p.at - prevAt)), lat: p.lat, lon: p.lon, source: "controle", id: `t1000e:cp:${Math.round(c.km * 10)}` });
+    }
+    for (const m of marks) {
+      if (m <= prevKm || m > p.km) continue;
+      const at = Math.round(prevAt + ((m - prevKm) / Math.max(0.01, p.km - prevKm)) * (p.at - prevAt));
+      events.push({ km: m, at, lat: p.lat, lon: p.lon, source: "gps", message: marks.length === 1 && total < 150 ? "Mi-parcours !" : `${m} km parcourus !`, id: `t1000e:km:${m}` });
     }
     prevKm = Math.max(prevKm, p.km);
     prevAt = p.at;
@@ -163,10 +184,15 @@ async function followOne(r: Row, last: Last, start: number, nowS: number): Promi
   }
 
   // Seul le dernier événement est publié : après une coupure, pas une rafale de vieux pointages.
+  // Un contrôle, une étape ou l'arrivée passent avant un kilomètre rond.
+  events.sort((a, b) => a.at - b.at);
+  const isMark = (e: Event) => e.id.startsWith("t1000e:km:");
+  const main = events.findLastIndex((e) => !isMark(e));
+  const publishIndex = main >= 0 ? main : events.length - 1;
   const regular = events.length === 1 && /^t1000e:\d+$/.test(events[0].id);
   for (const [i, { id, at, ...e }] of events.entries()) {
-    const publish = !regular && i === events.length - 1;
-    const { duplicate, announced } = await recordCheckin(r.id, { ...e, km: Math.round(e.km * 100) / 100, at: new Date(at * 1000), clientId: id, announce: publish });
+    const publish = !regular && i === publishIndex;
+    const { duplicate, announced } = await recordCheckin(r.id, { ...e, km: Math.round(e.km * 100) / 100, at: new Date(at * 1000), clientId: id, announce: publish, silent: id.startsWith("t1000e:km:") && isNight(nowS) });
     if (!duplicate && publish && (await announced).publication.status === "published") count++;
   }
   if (resting) {
