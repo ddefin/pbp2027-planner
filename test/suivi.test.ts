@@ -81,7 +81,7 @@ describe("brevets lus par le suivi GPS", () => {
     const e = await prisma.brmEvent.create({
       data: {
         userId: ids.moi, distance: 200, date: new Date(`${date}T06:00:00Z`), lieu: "Rambouillet", limiteMinutes: 810,
-        dossier: { create: { hebergements: { create: [{ libelle: "Nuit 1", adresse: "1 rue A", lat: 48.6, lon: 3 }, { position: 1, libelle: "Sans adresse" }] } } },
+        dossier: { create: { hebergements: { create: [{ libelle: "Nuit 1", adresse: "1 rue A", lat: 48.6, lon: 3 }, { position: 1, libelle: "Nuit 2", adresse: "2 rue B" }, { position: 2, libelle: "Sans adresse" }] } } },
       },
     });
     await prisma.roadbook.create({
@@ -93,12 +93,12 @@ describe("brevets lus par le suivi GPS", () => {
     });
     const list = (await get("/suivi/brevets", cookies.moi)).json().brevets;
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ key: e.id, distance: 200, date, nom: "Rambouillet", trace: true, hebergements: 1 });
+    expect(list[0]).toMatchObject({ key: e.id, distance: 200, date, nom: "Rambouillet", trace: true, hebergements: 2 });
     expect(list[0].heure).toMatch(/^0[67]:30$/);
 
     const b = (await get(`/suivi/brevets/${e.id}`, cookies.moi)).json().brevet;
     expect(b.controles).toEqual([[101.3, "Milieu"]]);
-    expect(b.hebergements).toEqual([{ libelle: "Nuit 1", adresse: "1 rue A", lat: 48.6, lon: 3 }]);
+    expect(b.hebergements).toEqual([{ libelle: "Nuit 1", adresse: "1 rue A", lat: 48.6, lon: 3 }, { libelle: "Nuit 2", adresse: "2 rue B", lat: null, lon: null }]);
     expect(b.km).toBe(200);
     expect(b.points[0]).toEqual([48.5, 3, 0, 100]);
 
@@ -120,6 +120,23 @@ describe("brevets lus par le suivi GPS", () => {
     }
     const b = (await get(`/suivi/brevets/${key}`, cookies.autre)).json().brevet;
     expect(b.controles).toEqual([[50, "Près"]]);
+  });
+
+  it("rattache un roadbook sans date au seul brevet de sa distance, jamais quand il y en a deux", async () => {
+    await prisma.roadbook.create({
+      data: {
+        userId: ids.autre, title: "RB 400", classKm: 400, limitMinutes: 1620, distanceKm: 200, fileName: "b.gpx", filePath: "x", pois: "[]",
+        points: JSON.stringify(points), controls: JSON.stringify([{ name: "CP1", km: 70 }]),
+      },
+    });
+    const key = `cat-${calendrier}`;
+    const list = (await get("/suivi/brevets", cookies.autre)).json().brevets;
+    expect(list.map((b: { key: string }) => b.key)).toEqual([key]);
+    expect((await get(`/suivi/brevets/${key}`, cookies.autre)).json().brevet).toMatchObject({ heure: null, controles: [[70, "CP1"]] });
+
+    await prisma.brmEvent.create({ data: { userId: ids.autre, distance: 400, date: new Date(`${day(50)}T06:00:00Z`), lieu: "Autre 400", limiteMinutes: 1620 } });
+    expect((await get(`/suivi/brevets/${key}`, cookies.autre)).json().brevet.controles).toEqual([[50, "Près"]]);
+    expect((await get("/suivi/brevets", cookies.autre)).json().brevets).toHaveLength(3);
   });
 
   it("laisse de côté un brevet passé ou déjà fait", async () => {

@@ -25,7 +25,7 @@ interface Brevet {
   nom: string;
   roadbookId: string | null;
   trace: boolean;
-  hebergements: { libelle: string | null; adresse: string | null; lat: number; lon: number }[];
+  hebergements: { libelle: string | null; adresse: string | null; lat: number | null; lon: number | null }[]; // sans position : le suivi cherche l'adresse
 }
 
 const parisDay = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
@@ -51,8 +51,14 @@ async function listBrevets(userId: string): Promise<Brevet[]> {
 
   const today = parisDay(new Date(Date.now() - 24 * 3_600_000)); // un 600 parti hier est encore en cours
   const used = new Set<string>();
+  const chosen = catalog.filter((x) => ids.includes(x.id));
+  // Deux brevets de la même distance : impossible de savoir auquel revient un roadbook sans date.
+  const count = (distance: number) => [...events, ...chosen].filter((x) => x.distance === distance).length;
   const roadbookFor = (distance: number, date: string) => {
-    const r = roadbooks.find((x) => x.classKm === distance && x.startAt && parisDay(x.startAt) === date);
+    // Même jour, sinon le seul roadbook de cette distance dont la date n'est pas encore remplie.
+    const same = roadbooks.filter((x) => x.classKm === distance && !used.has(x.id));
+    const undated = same.filter((x) => !x.startAt);
+    const r = same.find((x) => x.startAt && parisDay(x.startAt) === date) ?? (undated.length === 1 && count(distance) === 1 ? undated[0] : undefined);
     if (r) used.add(r.id);
     return r ?? null;
   };
@@ -60,7 +66,8 @@ async function listBrevets(userId: string): Promise<Brevet[]> {
   const lodgings = (rows: { id: string; position: number; libelle: string | null; adresse: string | null; nom: string | null; lat: number | null; lon: number | null }[]) =>
     [...new Map(rows.map((h) => [h.id, h])).values()]
       .sort((a, b) => a.position - b.position)
-      .flatMap((h) => (h.lat === null || h.lon === null ? [] : [{ libelle: h.libelle, adresse: h.adresse ?? h.nom, lat: h.lat, lon: h.lon }]));
+      .filter((h) => h.adresse || (h.lat !== null && h.lon !== null))
+      .map((h) => ({ libelle: h.libelle, adresse: h.adresse ?? h.nom, lat: h.lat, lon: h.lon }));
 
   const out: Brevet[] = [];
   for (const e of events) {
@@ -77,7 +84,7 @@ async function listBrevets(userId: string): Promise<Brevet[]> {
       hebergements: lodgings(e.dossier?.hebergements ?? []),
     });
   }
-  for (const e of catalog.filter((x) => ids.includes(x.id))) {
+  for (const e of chosen) {
     const rb = roadbookFor(e.distance, e.date);
     const equipe = equipes.find((m) => m.catalogEventId === e.id)?.equipe;
     out.push({
