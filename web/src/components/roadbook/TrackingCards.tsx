@@ -59,7 +59,9 @@ export function LiveTrackCard({
       <p className="hint" style={{ margin: 0 }}>
         C'est ton compteur Garmin qui envoie sa position (via Garmin Connect) : rien à faire sur cette page. Démarre LiveTrack au
         départ, copie le lien de l'email ou de l'app Garmin Connect, colle-le ici. Le lien change à chaque activité. Avec un tracker GPS relié à
-        lameteoducyclo.fr, colle plutôt le lien de suivi créé dans son espace admin.
+        lameteoducyclo.fr, colle plutôt le lien de suivi créé dans son espace admin : départ, contrôles, étapes et arrivée
+        seront pointés tout seuls, et annoncés sur le canal si la publication est activée. Le lien y figure : toute personne du
+        canal pourra ouvrir le suivi.
       </p>
       <form onSubmit={save} style={{ display: "flex", gap: 6 }}>
         <input

@@ -36,6 +36,7 @@ import { purgeAuthEvents } from "./lib/authEvents.js";
 import { checkWindAlerts } from "./lib/windAlerts.js";
 import { scrapeNews } from "./lib/newsScraper.js";
 import { checkRoadbookAlerts } from "./lib/roadbookAlerts.js";
+import { checkTrackers } from "./lib/trackerCheckins.js";
 import { backfillAll, ensureWebhookSubscription, syncAllAccounts } from "./lib/strava.js";
 import { sendWeeklyReports } from "./lib/coachReports.js";
 import { sendBrmReminders } from "./lib/brmReminders.js";
@@ -204,6 +205,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     setInterval(() => void sendBrmReminders().catch((err) => app.log.error(err, "sendBrmReminders a échoué")), 3_600_000);
     setInterval(() => void sendWeeklyReports().catch((err) => app.log.error(err, "sendWeeklyReports a échoué")), 30 * 60_000);
     setInterval(alerts, 10 * 60_000);
+    // Pointage automatique des roadbooks reliés à un tracker GPS.
+    setInterval(() => void checkTrackers().catch((err) => app.log.error(err, "checkTrackers a échoué")), 2 * 60_000);
     setInterval(route, 60 * 60_000);
   }, 90_000);
 
