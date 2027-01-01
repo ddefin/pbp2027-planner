@@ -30,6 +30,7 @@ import { stravaRoutes } from "./routes/strava.js";
 import { withingsRoutes } from "./routes/withings.js";
 import { healthRoutes } from "./routes/health.js";
 import { groupRoutes } from "./routes/group.js";
+import { suiviRoutes } from "./routes/suivi.js";
 import { adminRoutes } from "./routes/admin/index.js";
 import { purgeAuthEvents } from "./lib/authEvents.js";
 import { checkWindAlerts } from "./lib/windAlerts.js";
@@ -100,6 +101,7 @@ export function buildServer() {
       api.register(withingsRoutes);
       api.register(healthRoutes);
       api.register(groupRoutes);
+      api.register(suiviRoutes);
       api.register(adminRoutes);
     },
     { prefix: "/api" },

@@ -8,6 +8,7 @@ import { projectFirstPassage, fromCompactPoint, projectOntoRoute, toCompactPoint
 import { deleteUploadedFile, readUploadedFile, saveUploadedFile } from "../lib/fileStorage.js";
 import { OFFICIAL_LIMIT_MINUTES } from "../lib/brm.js";
 import { publicName } from "../lib/publicName.js";
+import { isTrackerUrl } from "../shared/trackerUrl.js";
 import { looksLikeControl } from "../shared/roadbookCalc.js";
 import { latestSituationMessage, recordCheckin, toWhatsAppText } from "../lib/roadbookSituation.js";
 import { CHECKIN_MESSAGE_MAX } from "../shared/roadbookCalc.js";
@@ -40,7 +41,7 @@ const liveTrackSchema = z
   .refine((v) => {
     try {
       const u = new URL(v);
-      return u.protocol === "https:" && LIVETRACK_HOSTS.has(u.hostname);
+      return u.protocol === "https:" && (LIVETRACK_HOSTS.has(u.hostname) || isTrackerUrl(v));
     } catch {
       return false;
     }

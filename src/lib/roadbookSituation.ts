@@ -1,5 +1,6 @@
 import { prisma } from "../db.js";
 import { config } from "../config.js";
+import { isTrackerUrl } from "../shared/trackerUrl.js";
 import { bearingDeg, fromCompactPoint, pointAtKm, routeBearingAt, type CompactPoint, type RoutePoint } from "./geo.js";
 import { fetchCurrentAt, fetchForecastAt, pickForecastSlot, reverseGeocode, type PointForecastSlot } from "./openWeather.js";
 import { alertsFor, windAlongRoute, type WeatherAlert, type WindRelation } from "./routeWeather.js";
@@ -230,7 +231,7 @@ export interface SituationMeta {
 
 export function linksLine(meta: Pick<SituationMeta, "liveTrackUrl" | "beaconUrl" | "shareUrl">): string | null {
   const links: string[] = [];
-  if (meta.liveTrackUrl) links.push(`<a href="${escapeHtml(meta.liveTrackUrl)}">📡 Garmin LiveTrack</a>`);
+  if (meta.liveTrackUrl) links.push(`<a href="${escapeHtml(meta.liveTrackUrl)}">📡 ${isTrackerUrl(meta.liveTrackUrl) ? "Suivi en direct" : "Garmin LiveTrack"}</a>`);
   if (meta.beaconUrl) links.push(`<a href="${escapeHtml(meta.beaconUrl)}">📡 Strava Beacon</a>`);
   if (meta.shareUrl) links.push(`<a href="${escapeHtml(meta.shareUrl)}">🗺️ Roadbook et suivi</a>`);
   return links.length ? links.join("  ·  ") : null;

@@ -251,7 +251,7 @@ export function RoadbookView({
         <section className="panel">
           {data.liveTrackUrl && (
             <a className="rb-livetrack no-print" href={data.liveTrackUrl} target="_blank" rel="noreferrer">
-              📡 Position en direct sur Garmin LiveTrack ↗
+              📡 {isTrackerUrl(data.liveTrackUrl) ? "Position en direct" : "Position en direct sur Garmin LiveTrack"} ↗
             </a>
           )}
 
