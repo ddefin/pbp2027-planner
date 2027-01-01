@@ -1,5 +1,6 @@
 import { tabListKeys, tabStop } from "../../lib/tabs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isTrackerUrl } from "../../../../src/shared/trackerUrl";
 import type { TrackPoint } from "../../api/brmCatalog";
 import type { PbpControl, RouteWaypoint } from "../../api/pbpRoutes";
 import type { RoadbookPoi, RoadbookSettings } from "../../api/roadbooks";

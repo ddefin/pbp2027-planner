@@ -4,6 +4,7 @@ import { getTelegramStatus, type TelegramStatus } from "../../api/profile";
 import { testTrackingChannel, updateRoadbook, type AnnounceStatus } from "../../api/roadbooks";
 import { useAuth } from "../../context/AuthContext";
 import { Disclosure } from "../Disclosure";
+import { isTrackerUrl } from "../../../../src/shared/trackerUrl";
 
 const GARMIN_HOSTS = ["livetrack.garmin.com", "share.garmin.com", "connect.garmin.com", "gar.mn"];
 
@@ -35,8 +36,8 @@ export function LiveTrackCard({
   async function save(e: FormEvent) {
     e.preventDefault();
     const value = url.trim();
-    if (value && !isGarminUrl(value)) {
-      setState({ kind: "error", text: "Colle le lien LiveTrack reçu de Garmin (https://livetrack.garmin.com/…)." });
+    if (value && !isGarminUrl(value) && !isTrackerUrl(value)) {
+      setState({ kind: "error", text: "Colle le lien LiveTrack reçu de Garmin (https://livetrack.garmin.com/…) ou un lien de suivi lameteoducyclo.fr." });
       return;
     }
     try {
@@ -44,20 +45,21 @@ export function LiveTrackCard({
       onSaved({ liveTrackUrl: value || null });
       setState({ kind: "ok", text: value ? "✓ Lien enregistré : visible par tes proches et sur le canal." : "✓ Lien retiré." });
     } catch (err) {
-      setState({ kind: "error", text: err instanceof ApiError && err.status === 400 ? "Lien refusé : seuls les liens Garmin LiveTrack sont acceptés." : "Échec de l'enregistrement." });
+      setState({ kind: "error", text: err instanceof ApiError && err.status === 400 ? "Lien refusé : seuls les liens Garmin LiveTrack et le suivi de lameteoducyclo.fr sont acceptés." : "Échec de l'enregistrement." });
     }
   }
 
   return (
     <Disclosure
-      title="📡 Garmin LiveTrack"
+      title="📡 Garmin LiveTrack ou tracker GPS"
       summary={liveTrackUrl ? "✓ Lien enregistré — visible par tes proches" : "Non renseigné (optionnel)"}
       tone={liveTrackUrl ? "ok" : "muted"}
       storageKey="rb.partage.livetrack"
     >
       <p className="hint" style={{ margin: 0 }}>
         C'est ton compteur Garmin qui envoie sa position (via Garmin Connect) : rien à faire sur cette page. Démarre LiveTrack au
-        départ, copie le lien de l'email ou de l'app Garmin Connect, colle-le ici. Le lien change à chaque activité.
+        départ, copie le lien de l'email ou de l'app Garmin Connect, colle-le ici. Le lien change à chaque activité. Avec un tracker GPS relié à
+        lameteoducyclo.fr, colle plutôt le lien de suivi créé dans son espace admin.
       </p>
       <form onSubmit={save} style={{ display: "flex", gap: 6 }}>
         <input

@@ -312,6 +312,10 @@ describe("Pointage depuis Telegram", () => {
   it("n'accepte qu'un lien LiveTrack Garmin, et le montre sur le lien de suivi", async () => {
     const bad = await server.inject({ method: "PATCH", url: `/api/roadbooks/${roadbookId}`, headers: { cookie }, payload: { liveTrackUrl: "https://evil.example/garmin" } });
     expect(bad.statusCode).toBe(400);
+    const patch = (liveTrackUrl: string) => server.inject({ method: "PATCH", url: `/api/roadbooks/${roadbookId}`, headers: { cookie }, payload: { liveTrackUrl } });
+    expect((await patch("https://lameteoducyclo.fr/suivi.html#c=AbCdEf0123456789_-AbCd")).statusCode).toBe(200);
+    expect((await patch("https://lameteoducyclo.fr/autre.html#c=AbCdEf0123456789_-AbCd")).statusCode).toBe(400);
+    expect((await patch("https://lameteoducyclo.fr.evil.example/suivi.html#c=AbCdEf0123456789_-AbCd")).statusCode).toBe(400);
     const ok = await server.inject({
       method: "PATCH",
       url: `/api/roadbooks/${roadbookId}`,

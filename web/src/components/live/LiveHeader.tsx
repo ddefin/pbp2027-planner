@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { LiveView } from "../../api/roadbooks";
+import { isTrackerUrl } from "../../../../src/shared/trackerUrl";
 import { OnTimeBadge } from "./OnTimeCard";
 import { StatusBadge } from "./StatusBadge";
 import { ago, when, type LiveModel } from "./model";
