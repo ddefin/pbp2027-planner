@@ -39,6 +39,7 @@ describe("API agenda", () => {
   beforeAll(async () => {
     cleanup();
     process.env.DATABASE_URL = `file:${dbPath}`;
+    process.env.MFA_ENCRYPTION_KEY = "66".repeat(32);
     process.env.COOKIE_SECURE = "false";
     execSync("npx prisma migrate deploy", { cwd: repoRoot, stdio: "pipe" });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([acp("23/01/2027", 200, "Rambouillet"), acp("10/04/2027", 300, "Rennes"), acp("12/06/2027", 600, "Gacé")]), { status: 200 })));
