@@ -12,6 +12,20 @@ function googleLink(b: AgendaBrevet): string {
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
+// Les deux façons d'ajouter UN brevet, à placer dans un menu déroulant.
+export function AgendaItems({ event, close }: { event: AgendaBrevet; close: () => void }) {
+  return (
+    <>
+      <a role="menuitem" className="app-dd-item" href={`/api/agenda/brm/${event.id}.ics`} onClick={close}>
+        <CalendarPlus size={16} aria-hidden="true" /> iPhone, Mac, Outlook
+      </a>
+      <a role="menuitem" className="app-dd-item" href={googleLink(event)} target="_blank" rel="noreferrer" onClick={close}>
+        <CalendarPlus size={16} aria-hidden="true" /> Google Agenda (Android)
+      </a>
+    </>
+  );
+}
+
 // Ajout d'un seul brevet : une copie, que la personne gère ensuite dans son agenda.
 export function AgendaMenu({ event }: { event: AgendaBrevet }) {
   return (
@@ -24,16 +38,7 @@ export function AgendaMenu({ event }: { event: AgendaBrevet }) {
         </>
       }
     >
-      {(close) => (
-        <>
-          <a role="menuitem" className="app-dd-item" href={`/api/agenda/brm/${event.id}.ics`} onClick={close}>
-            iPhone, Mac, Outlook
-          </a>
-          <a role="menuitem" className="app-dd-item" href={googleLink(event)} target="_blank" rel="noreferrer" onClick={close}>
-            Google Agenda (Gmail, Android)
-          </a>
-        </>
-      )}
+      {(close) => <AgendaItems event={event} close={() => close()} />}
     </Dropdown>
   );
 }

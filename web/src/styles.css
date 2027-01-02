@@ -777,8 +777,7 @@ button.link {
   .chat-input input,
   .cal-select,
   .cal-search,
-  .gb-search input,
-  .gb-status {
+  .gb-search input {
     font-size: 16px;
   }
 }
@@ -3371,9 +3370,29 @@ button.link {
 .gb-status.is-inscrit { --c: var(--warn); }
 .gb-status.is-fait { --c: var(--fg); }
 .gb-status.is-homologue { --c: var(--ok); }
-.gb-status option {
-  background: var(--panel);
-  color: var(--fg);
+.gb-status-dd .gb-status {
+  justify-content: center;
+  height: auto;
+  border: 1px solid var(--c);
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--c) 16%, var(--panel));
+  font: 700 14px var(--font-body);
+  width: 100%;
+}
+.gb-status-dd .gb-status:hover {
+  background-color: color-mix(in srgb, var(--c) 26%, var(--panel));
+}
+.gb-status-dd .app-dd-menu {
+  min-width: 250px;
+  z-index: 20;
+}
+.gb-status-dd [aria-checked="true"] svg {
+  color: var(--accent);
+}
+.app-dd-group {
+  padding: 6px 10px 4px;
+  color: var(--fg-muted);
+  font: 600 12.5px var(--font-body);
 }
 .gb-search {
   display: flex;

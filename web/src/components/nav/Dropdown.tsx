@@ -8,6 +8,7 @@ export function Dropdown({
   trigger,
   label,
   className,
+  buttonClassName,
   active,
   align = "start",
   children,
@@ -15,9 +16,10 @@ export function Dropdown({
   trigger: ReactNode;
   label?: string; // nom accessible quand le bouton n'a pas de texte
   className?: string;
+  buttonClassName?: string;
   active?: boolean;
   align?: "start" | "end";
-  children: (close: () => void) => ReactNode;
+  children: (close: (returnFocus?: unknown) => void) => ReactNode; // close(true) : rend le focus au bouton
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -32,6 +34,11 @@ export function Dropdown({
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
+
+  // Bouton en bas d'écran : amène tout le menu dans la partie visible.
+  useEffect(() => {
+    if (open) menuRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,7 +59,7 @@ export function Dropdown({
     };
   }, [open]);
 
-  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
+  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape" && open) {
@@ -82,7 +89,7 @@ export function Dropdown({
       <button
         ref={btnRef}
         type="button"
-        className={`app-dd-btn${active ? " is-active" : ""}`}
+        className={`app-dd-btn${buttonClassName ? ` ${buttonClassName}` : ""}${active ? " is-active" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -94,7 +101,7 @@ export function Dropdown({
       </button>
       {open && (
         <div id={id} className={`app-dd-menu is-${align}`} role="menu" ref={menuRef}>
-          {children(() => close())}
+          {children((f) => close(f === true))}
         </div>
       )}
     </div>
