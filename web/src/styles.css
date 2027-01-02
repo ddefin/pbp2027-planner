@@ -6652,3 +6652,17 @@ html {
 .leaflet-container .leaflet-control-attribution a {
   text-decoration: underline;
 }
+
+/* Agenda : ajout d'un brevet et abonnement */
+.ag-menu { display: inline-block; margin-top: 6px; }
+.ag-menu .app-dd-btn { height: 36px; padding: 0 9px; border: 1px solid var(--line); font-size: 13px; }
+.ag-menu .app-dd-menu { min-width: 250px; z-index: 20; }
+.ag-feed { margin: 0 0 14px; }
+.ag-text { margin: 0; font-size: 14px; line-height: 1.5; max-width: 70ch; }
+.ag-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ag-buttons a.ghost { display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg); font: 600 14px var(--font-body); text-decoration: none; }
+.ag-buttons a.ghost:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.ag-buttons .ghost { min-height: 44px; }
+/* Menu ouvert : ne pas le couper au bord de la ligne, ni le passer sous la suivante. */
+.gb-list:has(.app-dd-menu), .gb-row:has(.app-dd-menu), .gb-month:has(.app-dd-menu) { overflow: visible; content-visibility: visible; }
+.gb-row:has(.app-dd-menu) { position: relative; z-index: 6; }

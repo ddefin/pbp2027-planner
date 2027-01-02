@@ -59,6 +59,7 @@ model User {
   pbpRoutes              PbpRoute[]
   roadbooks              Roadbook[]
   brmReminders           BrmReminder[]
+  calendarFeed           CalendarFeed?
 }
 
 model Session {
@@ -844,4 +845,13 @@ model SleepNight {
   asleep Int // minutes de sommeil
 
   @@id([userId, date])
+}
+
+// Abonnement agenda : adresse secrète en lecture seule (même principe que Roadbook.shareToken),
+// gardée en clair pour pouvoir la réafficher. Ne donne accès qu'aux brevets inscrits.
+model CalendarFeed {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  createdAt DateTime @default(now())
 }

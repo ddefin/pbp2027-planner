@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { CalendarClock, CalendarDays, Route, Search, SearchX, X } from "lucide-react";
+import { AgendaFeed, AgendaMenu } from "../components/groupBrm/Agenda";
 import { DistanceBadge } from "../components/groupBrm/DistanceBadge";
 import { StatusPicker } from "../components/groupBrm/StatusPicker";
 import { TimelineView } from "../components/groupBrm/TimelineView";
@@ -95,6 +96,8 @@ export function CalendrierPage() {
               </div>
             </div>
 
+            <AgendaFeed />
+
             <div className="gb-cal-filters">
               <div className="gb-bar-row gb-cal-fields">
                 <label className="gb-search">
@@ -167,12 +170,15 @@ export function CalendrierPage() {
                 today={f.today}
                 highlight={null}
                 renderAction={(ev) => (
-                  <StatusPicker
-                    status={ev.myStatus}
-                    label={`BRM ${ev.distance} ${ev.ville}, ${dayLabel(ev.date)}`}
-                    onChoose={(s) => choose(ev.id, s)}
-                    onClear={() => clear(ev.id)}
-                  />
+                  <>
+                    <StatusPicker
+                      status={ev.myStatus}
+                      label={`BRM ${ev.distance} ${ev.ville}, ${dayLabel(ev.date)}`}
+                      onChoose={(s) => choose(ev.id, s)}
+                      onClear={() => clear(ev.id)}
+                    />
+                    {ev.myStatus === "inscrit" && ev.date >= f.today && <AgendaMenu event={ev} />}
+                  </>
                 )}
               />
             ) : (
