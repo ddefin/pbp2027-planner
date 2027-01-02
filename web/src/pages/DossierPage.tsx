@@ -1,3 +1,4 @@
+import { AgendaMenu } from "../components/groupBrm/Agenda";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BedDouble, Check, Lock, Paperclip, Plus, Ticket, Users } from "lucide-react";
@@ -121,6 +122,7 @@ export function DossierPage() {
           initialEquipe={equipe}
           teamEnabled={!!catalogId}
           event={event}
+          agenda={catalogEvent}
           api={dossierApi}
           expanded={expanded}
           setExpanded={setExpanded}
@@ -154,6 +156,7 @@ function DossierEditor({
   initialEquipe,
   teamEnabled,
   event,
+  agenda,
   api,
   expanded,
   setExpanded,
@@ -165,6 +168,7 @@ function DossierEditor({
   initialEquipe: Equipe | null;
   teamEnabled: boolean;
   event?: EventInfo;
+  agenda: CatalogEvent | null;
   api: Api;
   expanded: Record<string, boolean>;
   setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
@@ -431,6 +435,7 @@ function DossierEditor({
               {event.detail && <span className="dz-muted">{event.detail}</span>}
             </p>
           )}
+          {agenda && (agenda.myStatus === "inscrit" || saved.insc.statut === "inscrit" || saved.insc.statut === "confirme") && daysUntil(agenda.date) >= 0 && <AgendaMenu event={agenda} />}
           {team && teamNames ? (
             <div className="dz-whosees" aria-label="Qui voit quoi">
               <div className="is-shared">

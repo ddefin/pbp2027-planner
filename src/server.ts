@@ -29,6 +29,7 @@ import { roadbooksRoutes } from "./routes/roadbooks.js";
 import { stravaRoutes } from "./routes/strava.js";
 import { withingsRoutes } from "./routes/withings.js";
 import { healthRoutes } from "./routes/health.js";
+import { agendaRoutes } from "./routes/agenda.js";
 import { groupRoutes } from "./routes/group.js";
 import { suiviRoutes } from "./routes/suivi.js";
 import { adminRoutes } from "./routes/admin/index.js";
@@ -101,6 +102,7 @@ export function buildServer() {
       api.register(stravaRoutes);
       api.register(withingsRoutes);
       api.register(healthRoutes);
+      api.register(agendaRoutes);
       api.register(groupRoutes);
       api.register(suiviRoutes);
       api.register(adminRoutes);
